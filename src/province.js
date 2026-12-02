@@ -1,6 +1,11 @@
 import booleanIntersects from "@turf/boolean-intersects";
 import provinces from "./korea-provinces.json";
 
+export const provinceCollection = {
+  type: "FeatureCollection",
+  features: provinces,
+};
+
 export function provinceAt(coordinates) {
   const [lng, lat] = coordinates;
   const point = { type: "Point", coordinates };

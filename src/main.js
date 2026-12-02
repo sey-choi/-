@@ -15,6 +15,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { provinceAt, provinceCollection } from "./province.js";
 import coast from "./korea-coast.json";
 import mask from "./korea-mask.json";
 import { addresses, reverse, bitmap } from "./api.js";
@@ -176,9 +177,10 @@ const baseLayers = [
     id: "greenery",
     type: "fill",
     "source-layer": "landcover",
-    minzoom: 6,
+    minzoom: 7,
     filter: ["in", "class", "wood", "grass", "farmland"],
     paint: {
+      "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1],
       "fill-color": [
         "match",
         ["get", "class"],
@@ -254,6 +256,54 @@ const baseLayers = [
     },
   },
 ].map((layer) => ({ ...layer, source: "base" }));
+const seaColor = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  6,
+  "#dbeff3",
+  10,
+  "#bde1f5",
+];
+const overviewFade = ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0];
+const provinceLayers = [
+  {
+    id: "province-colors",
+    type: "fill",
+    paint: {
+      "fill-color": [
+        "match",
+        ["get", "name"],
+        ["경기도", "전남광주통합특별시"],
+        "#bfe2d4",
+        ["강원특별자치도", "전북특별자치도"],
+        "#dae7bd",
+        ["충청남도", "경상북도"],
+        "#f5dcbb",
+        ["충청북도", "부산광역시"],
+        "#ddd5eb",
+        ["경상남도", "서울특별시"],
+        "#efc7bd",
+        ["대구광역시", "세종특별자치시", "제주특별자치도"],
+        "#b9dbd6",
+        ["인천광역시", "울산광역시", "대전광역시"],
+        "#e6d4bb",
+        "#d5e5d0",
+      ],
+      "fill-opacity": overviewFade,
+    },
+  },
+  {
+    id: "province-borders",
+    type: "line",
+    layout: { "line-join": "round" },
+    paint: {
+      "line-color": "#fffdf6",
+      "line-opacity": overviewFade,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 8, 1.45],
+    },
+  },
+].map((layer) => ({ ...layer, source: "provinces", maxzoom: 9 }));
 const overviewPadding = { left: 25, right: 25, top: 24, bottom: 118 };
 const map = new LibreMap({
   container: "map",
@@ -290,6 +340,7 @@ const map = new LibreMap({
         maxzoom: 18,
         attribution: "국토교통부 · 브이월드",
       },
+      provinces: { type: "geojson", data: provinceCollection, maxzoom: 8 },
       land: {
         type: "geojson",
         data: { type: "Feature", properties: {}, geometry: coast },
@@ -306,7 +357,19 @@ const map = new LibreMap({
       {
         id: "sea",
         type: "background",
-        paint: { "background-color": "#bde1f5" },
+        paint: { "background-color": seaColor },
+      },
+      {
+        id: "overview-shore",
+        type: "line",
+        source: "land",
+        maxzoom: 8,
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": "#9fc8c9",
+          "line-width": 3,
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 8, 0],
+        },
       },
       {
         id: "land",
@@ -325,6 +388,7 @@ const map = new LibreMap({
           "fill-outline-color": "#8bbdac",
         },
       },
+      ...provinceLayers,
       ...baseLayers,
       {
         id: "imagery",
@@ -357,7 +421,7 @@ const map = new LibreMap({
         id: "foreign",
         type: "fill",
         source: "mask",
-        paint: { "fill-color": "#bde1f5", "fill-antialias": false },
+        paint: { "fill-color": seaColor, "fill-antialias": false },
       },
     ],
   },
@@ -385,7 +449,11 @@ function updateLegend() {
 $("imageryToggle").onclick = () => {
   const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
   map.setLayoutProperty("imagery", "visibility", active ? "visible" : "none");
-  for (const { id } of baseLayers)
+  for (const { id } of [
+    ...baseLayers,
+    ...provinceLayers,
+    { id: "overview-shore" },
+  ])
     map.setLayoutProperty(id, "visibility", active ? "none" : "visible");
   map.setPaintProperty("cad", "raster-brightness-min", active ? 0.42 : 0);
   map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
@@ -404,11 +472,9 @@ $("query").addEventListener("input", keepUserView);
 map.once("load", () => {
   if (!startupCameraAvailable) return;
   navigator.geolocation?.getCurrentPosition(
-    async ({ coords }) => {
+    ({ coords }) => {
       if (!startupCameraAvailable) return;
       const point = [coords.longitude, coords.latitude];
-      const { provinceAt } = await import("./province.js");
-      if (!startupCameraAvailable) return;
       const province = provinceAt(point);
       if (province) {
         const [west, south, east, north] = province.bbox;
