@@ -106,7 +106,7 @@ addProtocol("cad", async ({ url }, abort) => {
       request: "GetMap",
       version: "1.3.0",
       layers: "lp_pa_cbnd_bonbun,lp_pa_cbnd_bubun",
-      styles: "lp_pa_cbnd_bonbun,lp_pa_cbnd_bubun",
+      styles: "lp_pa_cbnd_bonbun_line,lp_pa_cbnd_bubun_line",
       exceptions: "XML",
       crs: "EPSG:3857",
       bbox,
@@ -127,25 +127,9 @@ addProtocol("cad", async ({ url }, abort) => {
     const context = surface.getContext("2d");
     context.drawImage(img, 0, 0);
     img.close();
-    // VWorld paints blue and brown lot numbers, orange lines and pale parcel fills.
-    // Keep the numbers and boundaries transparent over both basemaps.
-    const pixelData = context.getImageData(0, 0, surface.width, surface.height);
-    const rgba = pixelData.data;
-    for (let i = 0; i < rgba.length; i += 4) {
-      const r = rgba[i],
-        g = rgba[i + 1],
-        b = rgba[i + 2];
-      if (r === g && g === b) {
-        // Semi-transparent white is parcel fill. Opaque white outlines the text.
-        if (rgba[i + 3] < 128) rgba[i + 3] = 0;
-        continue;
-      }
-      const label = b > r || (r < 195 && g < 135);
-      rgba[i] = label ? 58 : 170;
-      rgba[i + 1] = label ? 44 : 87;
-      rgba[i + 2] = label ? 44 : 72;
-    }
-    context.putImageData(pixelData, 0, 0);
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = "#aa5748";
+    context.fillRect(0, 0, surface.width, surface.height);
     return { data: surface.transferToImageBitmap() };
   } catch (e) {
     if (!abort.signal.aborted) {
@@ -279,6 +263,7 @@ const map = new LibreMap({
   maxZoom: 19,
   renderWorldCopies: false,
   dragRotate: false,
+  doubleClickZoom: false,
   maxPitch: 0,
   style: {
     version: 8,
@@ -383,7 +368,7 @@ function updateLegend() {
       ? "확대 시 표시"
       : layerError
         ? layerError
-        : "경계선 · 지번";
+        : "경계선 표시";
   $("layerStatus").title = layerError;
 }
 $("imageryToggle").onclick = () => {
@@ -395,6 +380,44 @@ $("imageryToggle").onclick = () => {
   map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
   $("imageryToggle").setAttribute("aria-pressed", String(active));
 };
+let startupCameraAvailable = true;
+const keepUserView = () => {
+  startupCameraAvailable = false;
+};
+for (const event of ["pointerdown", "wheel", "keydown"])
+  $("map").addEventListener(event, keepUserView, {
+    capture: true,
+    passive: true,
+  });
+$("query").addEventListener("input", keepUserView);
+map.once("load", () => {
+  if (!startupCameraAvailable) return;
+  navigator.geolocation?.getCurrentPosition(
+    async ({ coords }) => {
+      if (!startupCameraAvailable) return;
+      const point = [coords.longitude, coords.latitude];
+      const { provinceAt } = await import("./province.js");
+      if (!startupCameraAvailable) return;
+      const province = provinceAt(point);
+      if (province) {
+        const [west, south, east, north] = province.bbox;
+        map.fitBounds(
+          [
+            [west, south],
+            [east, north],
+          ],
+          {
+            padding: overviewPadding,
+            duration: 1000,
+            maxZoom: 12,
+          },
+        );
+      }
+    },
+    () => {},
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+  );
+});
 map.on("style.load", () => {
   $("imageryToggle").disabled = false;
   mapReady = true;
@@ -435,6 +458,7 @@ function closeResults() {
   $("query").removeAttribute("aria-activedescendant");
 }
 function choose(item) {
+  keepUserView();
   ++searchId;
   ++pickId;
   closeResults();
@@ -449,7 +473,10 @@ function choose(item) {
     marker = new Marker({ element: el });
   }
   marker.setLngLat(item.point).addTo(map);
-  const zoom = Math.max(map.getZoom(), 16);
+  const zoom = Math.min(
+    map.getMaxZoom(),
+    Math.max(16, Math.floor(map.getZoom() + 0.01) + 1),
+  );
   const distance = map.getCenter().distanceTo(LngLat.convert(item.point));
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
@@ -465,6 +492,8 @@ function choose(item) {
   map.stop();
   map.easeTo({
     center: item.point,
+    padding: { left: 0, right: 0, top: 0, bottom: 0 },
+    offset: [0, 0],
     zoom,
     duration,
     essential: true,
