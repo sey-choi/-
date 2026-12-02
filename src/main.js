@@ -132,7 +132,7 @@ addProtocol("cad", async ({ url }, abort) => {
     context.drawImage(img, 0, 0);
     img.close();
     context.globalCompositeOperation = "source-in";
-    context.fillStyle = "#aa5748";
+    context.fillStyle = "#000000";
     context.fillRect(0, 0, surface.width, surface.height);
     return { data: surface.transferToImageBitmap() };
   } catch (e) {
@@ -411,11 +411,18 @@ const map = new LibreMap({
         paint: { "line-color": "#405e6c", "line-width": 2 },
       },
       {
+        id: "picked-parcel-casing",
+        type: "line",
+        source: "parcel",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#ffffff", "line-width": 6 },
+      },
+      {
         id: "picked-parcel",
         type: "line",
         source: "parcel",
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#e82032", "line-width": 3.5 },
+        paint: { "line-color": "#000000", "line-width": 3.5 },
       },
       {
         id: "foreign",
@@ -455,7 +462,17 @@ $("imageryToggle").onclick = () => {
     { id: "overview-shore" },
   ])
     map.setLayoutProperty(id, "visibility", active ? "none" : "visible");
-  map.setPaintProperty("cad", "raster-brightness-min", active ? 0.42 : 0);
+  map.setPaintProperty("cad", "raster-brightness-min", active ? 1 : 0);
+  map.setPaintProperty(
+    "picked-parcel",
+    "line-color",
+    active ? "#ffffff" : "#000000",
+  );
+  map.setPaintProperty(
+    "picked-parcel-casing",
+    "line-color",
+    active ? "#000000" : "#ffffff",
+  );
   map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
   $("imageryToggle").setAttribute("aria-pressed", String(active));
 };

@@ -171,7 +171,17 @@ main {
 }
 .line {
   width: 17px;
-  border-bottom: 2px solid #aa5748;
+  border-bottom: 2px solid black;
+}
+.imagery-toggle[aria-pressed="true"] + .legend {
+  background: #242424;
+  color: white;
+}
+.imagery-toggle[aria-pressed="true"] + .legend small {
+  color: #ddd;
+}
+.imagery-toggle[aria-pressed="true"] + .legend .line {
+  border-color: white;
 }
 .dock {
   position: absolute;
