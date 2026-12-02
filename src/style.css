@@ -1,0 +1,340 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px "Malgun Gothic",
+    "맑은 고딕",
+    system-ui,
+    sans-serif;
+  color: #202020;
+  background: #f2f2f2;
+}
+button,
+input {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #333333;
+  outline-offset: 2px;
+}
+[hidden] {
+  display: none !important;
+}
+header {
+  height: 32px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  background: #fff;
+  border-bottom: 1px solid #dadada;
+  position: relative;
+  z-index: 2;
+}
+.brand,
+.meta,
+nav,
+.searchline,
+#actions,
+.dialoghead,
+.legend {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 7px;
+  font-size: 14px;
+  letter-spacing: -1px;
+}
+.logo {
+  width: 22px;
+  height: 22px;
+  background: transparent url("../src-tauri/icons/icon.png") center/cover;
+}
+.meta {
+  margin-left: auto;
+  gap: 13px;
+  color: #666666;
+  font-size: 12px;
+}
+.meta span + span {
+  border-left: 1px solid #dddddd;
+  padding-left: 13px;
+}
+nav {
+  height: 100%;
+  gap: 12px;
+}
+nav button {
+  height: 100%;
+  padding: 0 10px;
+  font-weight: 650;
+  color: #626262;
+  font-size: 12px;
+  border-bottom: 2px solid transparent;
+}
+nav .active {
+  border-color: #191919;
+  color: #181818;
+}
+main {
+  position: relative;
+  height: calc(100dvh - 32px);
+}
+#map {
+  position: absolute;
+  inset: 0;
+  background: #ebebeb;
+}
+.legend {
+  position: absolute;
+  top: 20px;
+  left: 22px;
+  gap: 10px;
+  padding: 10px 13px;
+  background: #fffffff5;
+  border: 1px solid #dadada;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.legend small {
+  color: #636363;
+  font-weight: 400;
+}
+.line {
+  width: 17px;
+  border-bottom: 2px solid #313131;
+}
+.dock {
+  position: absolute;
+  bottom: 38px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100% - 42px));
+  display: grid;
+  gap: 7px;
+}
+.searchcard,
+#results,
+#notice {
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #cecece;
+  box-shadow: 0 5px 25px #00000019;
+}
+.searchline {
+  padding: 0 16px;
+  gap: 14px;
+  height: 59px;
+}
+.glass {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #222222;
+  border-radius: 50%;
+  position: relative;
+  flex: none;
+}
+.glass:after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  bottom: -3px;
+  height: 2px;
+  width: 7px;
+  transform: rotate(45deg);
+  background: #222222;
+}
+.searchline input {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  border: 0;
+  outline: 0;
+}
+.searchline:focus-within {
+  box-shadow: inset 0 -2px #666666;
+}
+.searchline button,
+#close {
+  font-size: 23px;
+  color: #636363;
+}
+#actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.radius-control,
+#download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  background: white;
+  border: 1px solid #aaa;
+  border-radius: 7px;
+  color: #171717;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 2px 8px #00000012;
+}
+.radius-control {
+  cursor: text;
+}
+.radius-control:focus-within {
+  outline: 2px solid #444;
+  outline-offset: 1px;
+}
+#radius {
+  appearance: textfield;
+  width: 4ch;
+  border: none;
+  outline: none;
+  padding: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#radius::-webkit-inner-spin-button,
+#radius::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+#download {
+  border-color: #292929;
+}
+#download:hover {
+  background: #ededed;
+}
+.primary {
+  background: #242424;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 7px;
+  font-weight: 650;
+}
+.primary:hover {
+  background: #080808;
+}
+#results {
+  max-height: 230px;
+  overflow: auto;
+  padding: 2px 0;
+}
+#results button {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  text-align: left;
+  height: 56px;
+  padding: 0 17px;
+  border-bottom: 1px solid #ededed;
+}
+#results .selected,
+#results button:hover {
+  background: #f2f2f2;
+}
+#results button span,
+#results button small {
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#results small {
+  font-size: 12px;
+  color: #717171;
+}
+#notice {
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.marker {
+  width: 18px;
+  height: 18px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #242424;
+  box-shadow: 0 0 0 2px #242424;
+}
+.maplibregl-ctrl-top-right {
+  top: 9px !important;
+  right: 9px !important;
+}
+dialog {
+  border: 1px solid #cccccc;
+  border-radius: 14px;
+  padding: 26px;
+  width: min(400px, 95vw);
+  color: inherit;
+}
+dialog::backdrop {
+  background: #1010104d;
+}
+.dialoghead {
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+h2 {
+  font-size: 19px;
+  margin: 0;
+}
+dialog label {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 14px 0 7px;
+}
+dialog input {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #cccccc;
+  border-radius: 6px;
+}
+dialog p {
+  font-size: 12px;
+  color: #666666;
+  margin: 6px 0;
+}
+#saveConfig {
+  margin-top: 19px;
+  width: 100%;
+}
+#configStatus {
+  color: #9f492f;
+  font-size: 13px;
+}
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+}
+@media (max-width: 700px) {
+  header {
+    gap: 14px;
+    padding: 0 14px;
+  }
+  .meta {
+    gap: 6px;
+  }
+  .brand {
+    font-size: 14px;
+  }
+}

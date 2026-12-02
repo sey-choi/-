@@ -1,0 +1,187 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
+use tauri::{ipc::Response, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+#[derive(Default, Clone, Serialize, Deserialize)]
+struct Config {
+    key: String,
+    domain: String,
+}
+struct Runtime {
+    config: Mutex<Config>,
+    destination: Mutex<Option<PathBuf>>,
+    http: reqwest::Client,
+}
+fn config_path(app: &tauri::AppHandle) -> PathBuf {
+    app.path()
+        .app_config_dir()
+        .expect("app config directory")
+        .join("vworld.json")
+}
+fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or("저장 경로를 확인해 주세요.")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(data)
+        .and_then(|_| file.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.error.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+fn settings(state: State<Runtime>) -> (bool, String) {
+    let cfg = state.config.lock().unwrap();
+    (!cfg.key.is_empty(), cfg.domain.clone())
+}
+#[tauri::command]
+fn configure(
+    app: tauri::AppHandle,
+    state: State<Runtime>,
+    key: String,
+    domain: String,
+) -> Result<(), String> {
+    let mut current = state.config.lock().unwrap();
+    let next = Config {
+        key: if key.trim().is_empty() {
+            current.key.clone()
+        } else {
+            key.trim().into()
+        },
+        domain: domain.trim().into(),
+    };
+    if next.key.is_empty()
+        || !next
+            .key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-')
+    {
+        return Err("인증키를 확인해 주세요.".into());
+    }
+    let url =
+        reqwest::Url::parse(&next.domain).map_err(|_| "등록한 서비스 URL을 입력해 주세요.")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err("서비스 URL 형식이 올바르지 않습니다.".into());
+    }
+    atomic_write(&config_path(&app), &serde_json::to_vec(&next).unwrap())?;
+    *current = next;
+    Ok(())
+}
+#[tauri::command]
+async fn vworld(
+    state: State<'_, Runtime>,
+    service: String,
+    params: HashMap<String, String>,
+) -> Result<Response, String> {
+    let cfg = state.config.lock().unwrap().clone();
+    if cfg.key.is_empty() {
+        return Err("API 설정에서 브이월드 인증키를 입력해 주세요.".into());
+    }
+    let mut query = params;
+    let url = match service.as_str() {
+        "search" | "address" | "wfs" | "wms" => {
+            query.insert("key".into(), cfg.key);
+            format!("https://api.vworld.kr/req/{service}")
+        }
+        "satellite" => {
+            let numeric = |k: &str| {
+                query
+                    .get(k)
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .ok_or("잘못된 타일 좌표")
+            };
+            let (x, y, z) = (numeric("x")?, numeric("y")?, numeric("z")?);
+            query.clear();
+            format!(
+                "https://api.vworld.kr/req/wmts/1.0.0/{}/Satellite/{z}/{y}/{x}.jpeg",
+                cfg.key
+            )
+        }
+        _ => return Err("지원하지 않는 서비스입니다.".into()),
+    };
+    query.insert("domain".into(), cfg.domain.clone());
+    let r = state
+        .http
+        .get(url)
+        .query(&query)
+        .header("Referer", cfg.domain)
+        .send()
+        .await
+        .map_err(|_| "브이월드에 연결할 수 없습니다.")?;
+    if !r.status().is_success() {
+        return Err(format!("브이월드 요청 실패 (HTTP {})", r.status().as_u16()));
+    }
+    let bytes = r.bytes().await.map_err(|_| "응답 수신 실패")?;
+    Ok(Response::new(bytes.to_vec()))
+}
+#[tauri::command]
+async fn choose_destination(app: tauri::AppHandle, name: String) -> Result<bool, String> {
+    let handle = app.clone();
+    let file = tauri::async_runtime::spawn_blocking(move || {
+        handle
+            .dialog()
+            .file()
+            .set_file_name(name)
+            .add_filter("ZIP 자료", &["zip"])
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let path = file
+        .map(|p| p.into_path())
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let selected = path.is_some();
+    *app.state::<Runtime>().destination.lock().unwrap() = path;
+    Ok(selected)
+}
+#[tauri::command]
+fn save_zip(state: State<Runtime>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("ZIP 자료 오류".into());
+    };
+    let path = state
+        .destination
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or("저장 경로를 선택해 주세요.")?;
+    atomic_write(&path, data)
+}
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            let cfg = fs::read(config_path(app.handle()))
+                .ok()
+                .and_then(|v| serde_json::from_slice(&v).ok())
+                .unwrap_or_default();
+            app.manage(Runtime {
+                config: Mutex::new(cfg),
+                destination: Mutex::new(None),
+                http: reqwest::Client::builder()
+                    .timeout(Duration::from_secs(20))
+                    .build()?,
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            settings,
+            configure,
+            vworld,
+            choose_destination,
+            save_zip
+        ])
+        .run(tauri::generate_context!())
+        .expect("Tauri startup failed");
+}

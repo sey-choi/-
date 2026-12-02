@@ -1,0 +1,48 @@
+{
+  "productName": "지적도 다운로더",
+  "mainBinaryName": "cadastral-downloader",
+  "version": "0.1.0",
+  "identifier": "kr.seychoi.cadastral",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "지적도 다운로더",
+        "width": 1140,
+        "height": 760,
+        "minWidth": 600,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' ipc: http://ipc.localhost https://tile.openstreetmap.org blob:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDNEUwOEUzMEI0MDVGNTUKUldSVlgwQUw0d2hPYkUvUUFibzJWN2RkTDdnM2pDb05xQnlnVWk5Q3NCdkkzazFyNHE0U3IrRmQK",
+      "endpoints": [
+        "https://github.com/sey-choi/-/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

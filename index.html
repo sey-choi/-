@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>지적도 다운로더</title>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo" aria-hidden="true"></span
+        ><strong>지적도 다운로더</strong>
+      </div>
+      <nav aria-label="작업">
+        <button class="active" id="mapTab">지도</button
+        ><button id="settingsTab">API 설정</button>
+      </nav>
+      <div class="meta">
+        <span id="version"></span><span>제작 sey-choi</span>
+      </div>
+    </header>
+    <main>
+      <div id="map" aria-label="대한민국 필지 지도"></div>
+      <div class="legend">
+        <span class="line"></span>연속지적도
+        <small id="layerStatus">확대 시 표시</small>
+      </div>
+      <div class="dock">
+        <div id="notice" role="status" hidden></div>
+        <div
+          id="results"
+          role="listbox"
+          aria-label="주소 검색 결과"
+          hidden
+        ></div>
+        <section class="searchcard">
+          <div class="searchline">
+            <span class="glass" aria-hidden="true"></span
+            ><input
+              id="query"
+              role="combobox"
+              aria-label="도로명 또는 지번 주소 검색"
+              aria-controls="results"
+              aria-expanded="false"
+              aria-autocomplete="list"
+              placeholder="도로명 또는 지번 주소 검색"
+              autocomplete="off"
+            /><button id="clear" aria-label="검색 지우기" hidden>×</button>
+          </div>
+        </section>
+        <div id="actions" hidden>
+          <label class="radius-control" for="radius"
+            ><span>반경</span>
+            <input
+              id="radius"
+              type="number"
+              inputmode="numeric"
+              value="200"
+              min="10"
+              max="1000"
+              step="1"
+              required
+              aria-label="반경 미터"
+            />
+            <span>m</span>
+          </label>
+          <button id="download">
+            <svg
+              viewBox="0 0 20 20"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" />
+            </svg>
+            ZIP 다운로드
+          </button>
+        </div>
+      </div>
+    </main>
+    <dialog id="dialog">
+      <form id="configForm">
+        <div class="dialoghead">
+          <h2>브이월드 API 설정</h2>
+          <button type="button" id="close" aria-label="설정 닫기">×</button>
+        </div>
+        <label for="key">인증키</label
+        ><input
+          id="key"
+          type="password"
+          autocomplete="off"
+          placeholder="브이월드에서 발급받은 키"
+        />
+        <p>입력한 키는 이 PC에 저장됩니다.</p>
+        <label for="domain">등록한 서비스 URL</label
+        ><input id="domain" type="url" required />
+        <p>키 발급 시 등록한 서비스 주소를 입력하세요.</p>
+        <div id="configStatus" role="status"></div>
+        <button class="primary" id="saveConfig">설정 저장</button>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

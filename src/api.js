@@ -1,0 +1,93 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export const request = (service, params) =>
+  invoke("vworld", {
+    service,
+    params: Object.fromEntries(
+      Object.entries(params).map(([k, v]) => [k, String(v)]),
+    ),
+  });
+
+function serviceError(data) {
+  const text = new TextDecoder().decode(data).slice(0, 16000);
+  if (/EXPIRE_KEY/i.test(text))
+    return Error(
+      "브이월드 인증키가 만료되었습니다. API 설정에서 새 키를 입력해 주세요.",
+    );
+  if (/INVALID_KEY|INCORRECT_KEY|인증키|SERVICE_DENIED/i.test(text))
+    return Error("API 설정에서 인증키와 등록한 서비스 URL을 확인해 주세요.");
+  return Error(
+    "브이월드가 자료를 반환하지 않았습니다. 키의 서비스 권한과 네트워크 연결을 확인해 주세요.",
+  );
+}
+export async function json(service, params) {
+  const bytes = await request(service, params);
+  let data;
+  try {
+    data = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw serviceError(bytes);
+  }
+  if (data.response?.status === "ERROR" || data.exceptions)
+    throw serviceError(bytes);
+  return data.response ?? data;
+}
+export async function bitmap(service, params) {
+  const bytes = await request(service, params);
+  const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 2));
+  if (head[0] !== 137 && head[0] !== 255) throw serviceError(bytes);
+  return createImageBitmap(new Blob([bytes]));
+}
+export async function addresses(query) {
+  const batches = await Promise.all(
+    ["road", "parcel"].map((category) =>
+      json("search", {
+        request: "search",
+        service: "search",
+        version: "2.0",
+        format: "json",
+        type: "address",
+        category,
+        size: 20,
+        query,
+      }),
+    ),
+  );
+  const found = new Map();
+  for (let i = 0; i < 20; i++)
+    for (const [index, b] of batches.entries()) {
+      const item = b.result?.items?.[i];
+      if (!item) continue;
+      const point = [Number(item.point.x), Number(item.point.y)];
+      const address = item.address ?? {};
+      const label =
+        (index === 0 ? address.road : address.parcel) ||
+        address.road ||
+        address.parcel ||
+        item.title;
+      const id = point.join(",");
+      if (label && point.every(Number.isFinite) && !found.has(id))
+        found.set(id, {
+          point,
+          label,
+          detail: (index === 0 ? address.parcel : address.road) || "",
+        });
+    }
+  return [...found.values()];
+}
+export async function reverse(point) {
+  const res = await json("address", {
+    service: "address",
+    request: "getAddress",
+    version: "2.0",
+    format: "json",
+    crs: "EPSG:4326",
+    point: point.join(","),
+    type: "BOTH",
+  });
+  return (
+    res.result?.find((i) => i.type === "parcel")?.text ||
+    res.result?.[0]?.text ||
+    ""
+  );
+}
