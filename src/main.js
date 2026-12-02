@@ -729,7 +729,12 @@ $("query").oninput = () => {
         ])
           if (value) {
             const el = document.createElement(tag);
-            el.textContent = value;
+            if (tag === "span") {
+              const kind = document.createElement("b");
+              kind.className = "address-kind";
+              kind.textContent = item.type === "road" ? "도로명" : "지번";
+              el.append(kind, value);
+            } else el.textContent = value;
             button.append(el);
           }
         button.onclick = () => choose(item);

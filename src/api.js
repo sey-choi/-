@@ -56,8 +56,9 @@ export async function bitmap(service, params) {
   return createImageBitmap(new Blob([bytes]));
 }
 export async function addresses(query) {
-  const batches = await Promise.all(
-    ["road", "parcel"].map((category) =>
+  const categories = ["road", "parcel"];
+  const batches = await Promise.allSettled(
+    categories.map((category) =>
       json("search", {
         request: "search",
         service: "search",
@@ -70,26 +71,51 @@ export async function addresses(query) {
       }),
     ),
   );
-  const found = new Map();
-  for (let i = 0; i < 20; i++)
-    for (const [index, b] of batches.entries()) {
-      const item = b.result?.items?.[i];
-      if (!item) continue;
+  const compact = (text) => text.replace(/\s+/g, "").toLowerCase();
+  const needle = compact(query);
+  const candidates = [];
+  for (const [index, batch] of batches.entries()) {
+    if (batch.status !== "fulfilled") continue;
+    for (const [rank, item] of (batch.value.result?.items ?? []).entries()) {
+      if (!item.point?.x || !item.point?.y) continue;
       const point = [Number(item.point.x), Number(item.point.y)];
+      if (!point.every(Number.isFinite)) continue;
       const address = item.address ?? {};
-      const label =
-        (index === 0 ? address.road : address.parcel) ||
-        address.road ||
-        address.parcel ||
-        item.title;
-      const id = point.join(",");
-      if (label && point.every(Number.isFinite) && !found.has(id))
-        found.set(id, {
-          point,
-          label,
-          detail: (index === 0 ? address.parcel : address.road) || "",
-        });
+      const primary = categories[index];
+      const alternate = primary === "road" ? "parcel" : "road";
+      const type = address[primary]
+        ? primary
+        : address[alternate]
+          ? alternate
+          : primary;
+      const label = address[type] || item.title;
+      if (!label) continue;
+      const detail = address[type === "road" ? "parcel" : "road"] || "";
+      candidates.push({
+        point,
+        label,
+        detail,
+        type,
+        rank,
+        matches: compact(label).includes(needle),
+      });
     }
+  }
+  candidates.sort(
+    (a, b) => Number(b.matches) - Number(a.matches) || a.rank - b.rank,
+  );
+  const found = new Map();
+  for (const item of candidates) {
+    const id = JSON.stringify([
+      item.point,
+      ...[item.label, item.detail].sort(),
+    ]);
+    if (!found.has(id)) found.set(id, item);
+  }
+  if (!found.size) {
+    const failed = batches.find((batch) => batch.status === "rejected");
+    if (failed) throw failed.reason;
+  }
   return [...found.values()];
 }
 export async function reverse(point) {
