@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import {
   Map as LibreMap,
   LngLat,
+  MercatorCoordinate,
   Marker,
   NavigationControl,
   ScaleControl,
@@ -508,34 +509,92 @@ function choose(item) {
     marker = new Marker({ element: el });
   }
   marker.setLngLat(item.point).addTo(map);
-  const zoom = Math.min(
-    map.getMaxZoom(),
-    Math.max(16, Math.floor(map.getZoom() + 0.01) + 1),
+  draw();
+  fitRadius(850);
+}
+const dock = document.querySelector(".dock");
+const defaultMaxZoom = 19;
+let radiusFitId = 0;
+function visibleRadiusPixels() {
+  const rect = $("map").getBoundingClientRect();
+  const availableBelow =
+    dock.getBoundingClientRect().top - (rect.top + rect.height / 2);
+  return Math.max(
+    8,
+    Math.min(rect.width / 2 - 22, rect.height / 2 - 56, availableBelow - 12),
   );
+}
+function fitRadius(baseDuration = 350) {
+  if (!selection || !$("radius").validity.valid) return;
+  const item = selection;
+  const center = MercatorCoordinate.fromLngLat(item.point);
+  const ring = selectionGeometry(item.point, radius()).coordinates[0];
+  let span = 0;
+  for (const coordinate of ring) {
+    const edge = MercatorCoordinate.fromLngLat(coordinate);
+    span = Math.max(
+      span,
+      Math.abs(edge.x - center.x),
+      Math.abs(edge.y - center.y),
+    );
+  }
+  const zoom = Math.max(
+    map.getMinZoom(),
+    Math.min(defaultMaxZoom, Math.log2(visibleRadiusPixels() / (512 * span))),
+  );
+  // Let a growing circle animate out before applying its tighter zoom limit.
+  if (zoom > map.getMaxZoom()) map.setMaxZoom(zoom);
   const distance = map.getCenter().distanceTo(LngLat.convert(item.point));
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
   const duration = reducedMotion
-    ? 600
+    ? 0
     : Math.min(
         1800,
-        850 +
+        baseDuration +
           90 * Math.abs(zoom - map.getZoom()) +
           90 * Math.log1p(distance / 1000),
       );
+  const id = ++radiusFitId;
   map.stop();
-  map.easeTo({
-    center: item.point,
-    padding: { left: 0, right: 0, top: 0, bottom: 0 },
-    offset: [0, 0],
-    zoom,
-    duration,
-    essential: true,
-    easing: (t) => t * t * (3 - 2 * t),
-  });
-  draw();
+  map.easeTo(
+    {
+      center: item.point,
+      padding: { left: 0, right: 0, top: 0, bottom: 0 },
+      offset: [0, 0],
+      zoom,
+      duration,
+      essential: true,
+      easing: (t) => t * t * (3 - 2 * t),
+    },
+    { radiusFit: id, radiusZoom: zoom },
+  );
 }
+const refitSelection = () => {
+  if (selection) fitRadius();
+};
+new ResizeObserver(refitSelection).observe(dock);
+map.on("resize", refitSelection);
+map.on("moveend", (event) => {
+  if (selection && event.radiusFit === radiusFitId) {
+    // Resize can produce additional moveend events while easeTo is still active.
+    if (Math.abs(map.getZoom() - event.radiusZoom) < 0.001)
+      map.setMaxZoom(event.radiusZoom);
+    return;
+  }
+  if (!event.originalEvent || !selection || !$("radius").validity.valid) return;
+  const rect = $("map").getBoundingClientRect();
+  const bottom = dock.getBoundingClientRect().top - rect.top - 6;
+  const clipped = selectionGeometry(
+    selection.point,
+    radius(),
+  ).coordinates[0].some((p) => {
+    const { x, y } = map.project(p);
+    return x < 4 || y < 4 || x > rect.width - 4 || y > bottom;
+  });
+  if (clipped) fitRadius();
+});
 map.on("click", async (e) => {
   if (busy || !mapReady) return;
   if (map.queryRenderedFeatures(e.point, { layers: ["foreign"] }).length)
@@ -556,10 +615,14 @@ map.on("click", async (e) => {
     if (id === pickId) notice(e.message || String(e));
   }
 });
-$("radius").oninput = draw;
+$("radius").oninput = () => {
+  draw();
+  fitRadius();
+};
 function resetPick() {
   ++pickId;
   selection = null;
+  map.setMaxZoom(defaultMaxZoom);
   clearParcel();
   marker?.remove();
   $("actions").hidden = true;

@@ -4,7 +4,8 @@ import dbf from "dbf";
 import { polygonFiles } from "./polygon-files.js";
 import { zip as compressZip, strToU8 } from "fflate";
 import { json, bitmap } from "./api.js";
-import { prj5179, prj3857 } from "./projection.js";
+import { createDrawing } from "./drawing.js";
+import { prj5179 } from "./projection.js";
 
 const korea =
   "+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +units=m +no_defs";
@@ -177,11 +178,9 @@ const extraLayers = [
   ),
 ];
 export function vectorFiles(features, layer = parcelLayer) {
-  const { name, cadLayer = layer.id, fields } = layer;
+  const { name, fields } = layer;
   const rows = [],
-    shapes = [],
-    chunks = [],
-    dxf = [];
+    shapes = [];
   for (const { properties: p = {}, geometry: g } of features) {
     rows.push(
       Object.fromEntries(
@@ -199,40 +198,8 @@ export function vectorFiles(features, layer = parcelLayer) {
           .slice(1)
           .reduce((sum, [x, y], i) => sum + ring[i][0] * y - x * ring[i][1], 0);
         rings.push((index === 0) === area > 0 ? [...ring].reverse() : ring);
-        dxf.push(
-          "0",
-          "POLYLINE",
-          "8",
-          cadLayer,
-          "66",
-          "1",
-          "10",
-          "0",
-          "20",
-          "0",
-          "30",
-          "0",
-          "70",
-          "1",
-        );
-        for (const [x, y] of ring.slice(0, -1))
-          dxf.push(
-            "0",
-            "VERTEX",
-            "8",
-            cadLayer,
-            "10",
-            String(x),
-            "20",
-            String(y),
-            "30",
-            "0",
-          );
-        dxf.push("0", "SEQEND", "8", cadLayer);
       });
     }
-    chunks.push(dxf.join("\r\n"));
-    dxf.length = 0;
     shapes.push(rings);
   }
   const files = {
@@ -248,65 +215,23 @@ export function vectorFiles(features, layer = parcelLayer) {
   parts.dbf = new Uint8Array(dbf.structure(rows, columns).buffer);
   for (const [ext, data] of Object.entries(parts))
     files["SHP자료/" + name + "." + ext] = data;
-  return {
-    files,
-    cad: {
-      name: cadLayer,
-      entities: strToU8(chunks.join("\r\n") + (chunks.length ? "\r\n" : "")),
-    },
-  };
-}
-function mergedDrawing(layers) {
-  const header = [
-    0,
-    "SECTION",
-    2,
-    "HEADER",
-    9,
-    "$ACADVER",
-    1,
-    "AC1009",
-    0,
-    "ENDSEC",
-    0,
-    "SECTION",
-    2,
-    "TABLES",
-    0,
-    "TABLE",
-    2,
-    "LAYER",
-    70,
-    layers.length + 1,
-  ];
-  for (const name of ["0", ...layers.map((layer) => layer.name)])
-    header.push(0, "LAYER", 2, name, 70, 0, 62, 7, 6, "CONTINUOUS");
-  header.push(0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES");
-  const parts = [
-    strToU8(header.join("\r\n") + "\r\n"),
-    ...layers.map((layer) => layer.entities),
-    strToU8("0\r\nENDSEC\r\n0\r\nEOF\r\n"),
-  ];
-  const drawing = new Uint8Array(
-    parts.reduce((size, part) => size + part.length, 0),
-  );
-  let offset = 0;
-  for (const part of parts) {
-    drawing.set(part, offset);
-    offset += part.length;
-  }
-  return drawing;
+  return files;
 }
 async function aerial(point, radius, progress) {
-  const ring = selectionGeometry(point, radius).coordinates[0].map((p) =>
-    proj4("EPSG:4326", "EPSG:3857", p),
-  );
-  const xs = ring.map((p) => p[0]),
-    ys = ring.map((p) => p[1]);
-  const left = Math.min(...xs),
-    right = Math.max(...xs),
-    top = Math.max(...ys),
-    bottom = Math.min(...ys);
+  const [cx, cy] = forward(point);
+  const west = cx - radius,
+    north = cy + radius;
+  const mercator = proj4(korea, "EPSG:3857");
+  const corners = [
+    [west, north],
+    [cx + radius, north],
+    [cx + radius, cy - radius],
+    [west, cy - radius],
+  ].map((p) => mercator.forward(p));
+  const left = Math.min(...corners.map((p) => p[0])),
+    right = Math.max(...corners.map((p) => p[0]));
+  const bottom = Math.min(...corners.map((p) => p[1])),
+    top = Math.max(...corners.map((p) => p[1]));
   const origin = Math.PI * 6378137;
   let zoom = 18,
     res = (2 * origin) / (256 * 2 ** zoom);
@@ -314,11 +239,11 @@ async function aerial(point, radius, progress) {
     zoom--;
     res *= 2;
   }
-  const px = (left + origin) / res,
-    py = (origin - top) / res;
+  const px = Math.floor((left + origin) / res) - 2,
+    py = Math.floor((origin - top) / res) - 2;
   const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil((right - left) / res);
-  canvas.height = Math.ceil((top - bottom) / res);
+  canvas.width = Math.ceil((right - left) / res) + 5;
+  canvas.height = Math.ceil((top - bottom) / res) + 5;
   const ctx = canvas.getContext("2d"),
     tiles = [];
   for (
@@ -346,22 +271,73 @@ async function aerial(point, radius, progress) {
     img.close();
     progress(2, "항공사진 수집", ++done, tiles.length, "타일");
   });
+  // Warp the WMTS mosaic to the same metre grid as the CAD vectors.
+  const pixels = Math.ceil(
+    Math.hypot(corners[1][0] - corners[0][0], corners[1][1] - corners[0][1]) /
+      res,
+  );
+  const resolution = (2 * radius) / pixels;
+  const output = document.createElement("canvas");
+  output.width = output.height = pixels;
+  const target = output.getContext("2d");
+  function sourcePoint(x, y) {
+    const [mx, my] = mercator.forward([
+      west + x * resolution,
+      north - y * resolution,
+    ]);
+    return [(mx + origin) / res - px, (origin - my) / res - py];
+  }
+  // Each small output block uses the inverse of its local pixel-to-pixel affine transform.
+  for (let y = 0; y < pixels; y += 64)
+    for (let x = 0; x < pixels; x += 64) {
+      const w = Math.min(64, pixels - x),
+        h = Math.min(64, pixels - y);
+      const [sx, sy] = sourcePoint(x, y),
+        u = sourcePoint(x + w, y),
+        v = sourcePoint(x, y + h);
+      const transform = new DOMMatrix([
+        (u[0] - sx) / w,
+        (u[1] - sy) / w,
+        (v[0] - sx) / h,
+        (v[1] - sy) / h,
+        sx,
+        sy,
+      ]).inverse();
+      target.save();
+      target.beginPath();
+      target.rect(x, y, w, h);
+      target.clip();
+      target.translate(x, y);
+      target.transform(
+        transform.a,
+        transform.b,
+        transform.c,
+        transform.d,
+        transform.e,
+        transform.f,
+      );
+      target.drawImage(canvas, 0, 0);
+      target.restore();
+    }
   const jpg = await new Promise((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.94),
+    output.toBlob(resolve, "image/jpeg", 0.94),
   );
   if (!jpg) throw Error("항공사진을 JPG로 만들 수 없습니다.");
   const world = [
-    res,
+    resolution,
     0,
     0,
-    -res,
-    (Math.floor(px) + 0.5) * res - origin,
-    origin - (Math.floor(py) + 0.5) * res,
+    -resolution,
+    west + resolution / 2,
+    north - resolution / 2,
   ];
   return {
-    "JPG자료/항공사진.jpg": new Uint8Array(await jpg.arrayBuffer()),
-    "JPG자료/항공사진.jgw": strToU8(world.join("\r\n")),
-    "JPG자료/항공사진.prj": strToU8(prj3857),
+    pixels,
+    files: {
+      "JPG자료/항공사진.jpg": new Uint8Array(await jpg.arrayBuffer()),
+      "JPG자료/항공사진.jgw": strToU8(world.join("\r\n")),
+      "JPG자료/항공사진.prj": strToU8(prj5179),
+    },
   };
 }
 // VWorld's data API accepts WGS84 search boxes. Keep adjacent box overlaps
@@ -433,9 +409,11 @@ function projectedFeatures(features) {
 }
 export async function makeZip(point, radius, progress) {
   const features = await parcels(forward(point), radius, progress);
-  const { files, cad } = vectorFiles(features);
-  const layers = [cad];
-  Object.assign(files, await aerial(point, radius, progress));
+  const files = vectorFiles(features);
+  const drawing = createDrawing();
+  drawing.polygons(features, parcelLayer.cadLayer);
+  const photo = await aerial(point, radius, progress);
+  Object.assign(files, photo.files);
   const circle = selectionGeometry(point, radius);
   const report = [],
     failed = [];
@@ -451,12 +429,13 @@ export async function makeZip(point, radius, progress) {
         ),
       );
       if (items.length) {
-        const vectors = vectorFiles(projectedFeatures(items), layer);
+        const projected = projectedFeatures(items);
+        const vectors = vectorFiles(projected, layer);
         files["추가자료/" + layer.name + ".geojson"] = strToU8(
           JSON.stringify({ type: "FeatureCollection", features: items }),
         );
-        Object.assign(files, vectors.files);
-        layers.push(vectors.cad);
+        drawing.polygons(projected, layer.id);
+        Object.assign(files, vectors);
       }
       report.push(
         layer.name +
@@ -477,7 +456,11 @@ export async function makeZip(point, radius, progress) {
     }
   }
   files["추가자료/수집결과.txt"] = strToU8(report.join("\r\n"));
-  files["DXF자료/통합지적도.dxf"] = mergedDrawing(layers);
+  files["DXF자료/통합지적도.dxf"] = drawing.finish(
+    forward(point),
+    radius,
+    photo.pixels,
+  );
   progress(4, "ZIP 압축 중");
   const zip = await new Promise((resolve, reject) =>
     compressZip(files, { level: 2 }, (err, data) =>
