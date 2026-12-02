@@ -12,7 +12,7 @@
         다운로더</strong
       >
       <button id="settingsTab" aria-haspopup="dialog">API 설정</button>
-      <span class="meta" data-tauri-drag-region>제작 sey-choi</span>
+      <span class="meta" data-tauri-drag-region>제작자 sey-choi</span>
       <span class="meta" id="version" data-tauri-drag-region></span>
       <div class="window-controls">
         <button id="winMin" aria-label="최소화" title="최소화">
@@ -28,6 +28,27 @@
     </header>
     <main>
       <div id="map" aria-label="대한민국 필지 지도"></div>
+      <button
+        type="button"
+        class="imagery-toggle"
+        id="imageryToggle"
+        aria-pressed="false"
+        disabled
+      >
+        <svg
+          viewBox="0 0 20 20"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m2 7 8-4 8 4-8 4zM2 11l8 4 8-4M2 15l8 4 8-4" /></svg
+        >위성지도
+      </button>
       <div class="legend">
         <span class="line"></span>연속지적도
         <small id="layerStatus">확대 시 표시</small>

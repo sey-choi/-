@@ -121,6 +121,16 @@ const map = new LibreMap({
         maxzoom: 19,
         attribution: "© OpenStreetMap contributors",
       },
+      imagery: {
+        type: "raster",
+        tiles: [
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        ],
+        tileSize: 256,
+        maxzoom: 19,
+        attribution:
+          "Imagery © Esri, Vantor, Earthstar Geographics, and the GIS User Community",
+      },
       cad: {
         type: "raster",
         tiles: ["cad://{bbox-epsg-3857}"],
@@ -144,13 +154,13 @@ const map = new LibreMap({
       {
         id: "sea",
         type: "background",
-        paint: { "background-color": "#d9dbdc" },
+        paint: { "background-color": "#cadde3" },
       },
       {
         id: "land",
         type: "fill",
         source: "land",
-        paint: { "fill-color": "#f6f6f6", "fill-outline-color": "#b7b9ba" },
+        paint: { "fill-color": "#ecf0e9", "fill-outline-color": "#99afa9" },
       },
       {
         id: "base",
@@ -158,10 +168,16 @@ const map = new LibreMap({
         source: "base",
         minzoom: 8,
         paint: {
-          "raster-saturation": -1,
-          "raster-contrast": -0.08,
+          "raster-saturation": -0.72,
+          "raster-contrast": -0.1,
           "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 9, 1],
         },
+      },
+      {
+        id: "imagery",
+        source: "imagery",
+        type: "raster",
+        layout: { visibility: "none" },
       },
       {
         id: "cad",
@@ -175,19 +191,19 @@ const map = new LibreMap({
         id: "area",
         type: "fill",
         source: "selected",
-        paint: { "fill-color": "#303030", "fill-opacity": 0.16 },
+        paint: { "fill-color": "#597d8c", "fill-opacity": 0.18 },
       },
       {
         id: "outline",
         type: "line",
         source: "selected",
-        paint: { "line-color": "#171717", "line-width": 2 },
+        paint: { "line-color": "#405e6c", "line-width": 2 },
       },
       {
         id: "foreign",
         type: "fill",
         source: "mask",
-        paint: { "fill-color": "#d9dbdc", "fill-antialias": false },
+        paint: { "fill-color": "#cadde3", "fill-antialias": false },
       },
     ],
   },
@@ -240,7 +256,16 @@ function updateLegend() {
         : "표시 중";
   $("layerStatus").title = layerError;
 }
+$("imageryToggle").onclick = () => {
+  const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
+  map.setLayoutProperty("imagery", "visibility", active ? "visible" : "none");
+  map.setLayoutProperty("base", "visibility", active ? "none" : "visible");
+  map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
+  $("map").classList.toggle("imagery-view", active);
+  $("imageryToggle").setAttribute("aria-pressed", String(active));
+};
 map.on("style.load", () => {
+  $("imageryToggle").disabled = false;
   mapReady = true;
   updateLegend();
   draw();
@@ -295,23 +320,25 @@ function choose(item) {
   marker.setLngLat(item.point).addTo(map);
   const zoom = Math.max(map.getZoom(), 16);
   const distance = map.getCenter().distanceTo(LngLat.convert(item.point));
-  const duration = Math.min(
-    1350,
-    480 +
-      80 * Math.abs(zoom - map.getZoom()) +
-      85 * Math.log1p(distance / 1000),
-  );
-  const camera = { center: item.point, zoom };
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    map.jumpTo(camera);
-  } else {
-    map.flyTo({
-      ...camera,
-      duration,
-      curve: 1.25,
-      easing: (t) => t * t * (3 - 2 * t),
-    });
-  }
+  const reducedMotion = window.matchMedia(
+    "(prefers-reduced-motion: reduce)",
+  ).matches;
+  const duration = reducedMotion
+    ? 600
+    : Math.min(
+        1800,
+        850 +
+          90 * Math.abs(zoom - map.getZoom()) +
+          90 * Math.log1p(distance / 1000),
+      );
+  map.stop();
+  map.easeTo({
+    center: item.point,
+    zoom,
+    duration,
+    essential: true,
+    easing: (t) => t * t * (3 - 2 * t),
+  });
   draw();
 }
 map.on("click", async (e) => {
