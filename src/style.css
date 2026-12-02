@@ -1,3 +1,5 @@
+@import "@fontsource-variable/noto-sans-kr";
+
 :root {
   --search-control-height: 38px;
   --surface-shadow: 0 2px 5px #1919190b, 0 6px 18px #19191912;
@@ -9,7 +11,7 @@
 body {
   margin: 0;
   font:
-    15px "Malgun Gothic",
+    14px "Noto Sans KR Variable",
     "맑은 고딕",
     system-ui,
     sans-serif;
@@ -39,6 +41,23 @@ input:focus-visible {
   display: none !important;
 }
 
+.app-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-left: 6px;
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+.app-name img {
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+}
+.maplibregl-map {
+  font-family: "Noto Sans KR Variable", sans-serif;
+}
 .titlebar {
   height: 32px;
   display: flex;
@@ -110,10 +129,11 @@ main {
   background: #fffffff5;
   border: 1px solid #dadada;
   border-radius: 10px;
-  font-size: 12px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 680;
 }
 .legend small {
+  font-size: 11px;
   color: #636363;
   font-weight: 400;
 }
@@ -171,7 +191,7 @@ main {
 .searchline input {
   width: 100%;
   min-width: 0;
-  font-size: 16px;
+  font-size: 13px;
   border: 0;
   outline: 0;
 }

@@ -1,6 +1,6 @@
 {
   "name": "cadastral-downloader",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "description": "",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
@@ -14,6 +14,7 @@
   "author": "sey-choi",
   "type": "module",
   "dependencies": {
+    "@fontsource-variable/noto-sans-kr": "^5.3.1",
     "@mapbox/shp-write": "^0.4.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-process": "^2.4.0",

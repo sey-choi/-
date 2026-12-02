@@ -419,7 +419,7 @@ document.addEventListener("pointerdown", (e) => {
 });
 $("settingsTab").onclick = () => {
   $("key").placeholder = hasKey
-    ? "저장된 키 유지 · 변경 시 입력"
+    ? "••••••••  저장된 인증키"
     : "발급받은 인증키 입력";
   $("dialog").show();
   document.querySelector("main").inert = true;
@@ -469,9 +469,13 @@ $("download").onclick = async () => {
   try {
     if (!(await invoke("choose_destination", { name }))) return;
     notice("필지 경계 수집 중");
-    const zip = await makeZip(point, r, notice);
+    const { zip, failed } = await makeZip(point, r, notice);
     await invoke("save_zip", zip);
-    notice("ZIP 파일을 저장했습니다.");
+    notice(
+      failed.length
+        ? "ZIP 저장 완료 · 추가 자료 수집 실패: " + failed.join(", ")
+        : "ZIP 파일을 저장했습니다.",
+    );
   } catch (e) {
     notice(e.message || String(e));
   } finally {

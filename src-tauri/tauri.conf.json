@@ -1,7 +1,7 @@
 {
   "productName": "지적도 다운로더",
   "mainBinaryName": "cadastral-downloader",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "identifier": "kr.seychoi.cadastral",
   "build": {
     "beforeDevCommand": "npm run dev",

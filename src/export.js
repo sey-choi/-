@@ -110,7 +110,39 @@ function dbfString(value) {
   const { written } = encoder.encodeInto(String(value ?? ""), bytes);
   return String.fromCharCode(...bytes.subarray(0, written));
 }
-export function vectorFiles(features) {
+const parcelLayer = {
+  name: "지적도",
+  cadLayer: "PARCEL",
+  fields: { PNU: "pnu", JIBUN: "jibun", ADDR: "addr" },
+};
+const zoningFields = {
+  ZONE_NAME: "uname",
+  ZONE_CODE: "ucode",
+  MNUM: "mnum",
+  AREA: "area",
+};
+const extraLayers = [
+  {
+    name: "건물통합정보",
+    id: "LT_C_BLDGINFO",
+    fields: {
+      NAME: "bld_nm",
+      PNU: "pnu",
+      USE: "usability",
+      FLOORS: "grnd_flr",
+      HEIGHT: "height",
+    },
+  },
+  ...["도시지역", "관리지역", "농림지역", "자연환경보전지역"].map(
+    (name, i) => ({
+      name,
+      id: "LT_C_UQ11" + (i + 1),
+      fields: zoningFields,
+    }),
+  ),
+];
+export function vectorFiles(features, layer = parcelLayer) {
+  const { name, cadLayer = layer.id, fields } = layer;
   const rows = [],
     shapes = [],
     dxf = [
@@ -130,11 +162,14 @@ export function vectorFiles(features) {
       "ENTITIES",
     ];
   for (const { properties: p = {}, geometry: g } of features) {
-    rows.push({
-      PNU: dbfString(p.pnu),
-      JIBUN: dbfString(p.jibun),
-      ADDR: dbfString(p.addr),
-    });
+    rows.push(
+      Object.fromEntries(
+        Object.entries(fields).map(([field, key]) => [
+          field,
+          dbfString(p?.[key]),
+        ]),
+      ),
+    );
     const rings = [];
     for (const poly of g.type === "Polygon" ? [g.coordinates] : g.coordinates) {
       poly.forEach((ring, index) => {
@@ -147,7 +182,7 @@ export function vectorFiles(features) {
           "0",
           "POLYLINE",
           "8",
-          "PARCEL",
+          cadLayer,
           "66",
           "1",
           "10",
@@ -164,7 +199,7 @@ export function vectorFiles(features) {
             "0",
             "VERTEX",
             "8",
-            "PARCEL",
+            cadLayer,
             "10",
             String(x),
             "20",
@@ -172,21 +207,21 @@ export function vectorFiles(features) {
             "30",
             "0",
           );
-        dxf.push("0", "SEQEND", "8", "PARCEL");
+        dxf.push("0", "SEQEND", "8", cadLayer);
       });
     }
     shapes.push(rings);
   }
   dxf.push("0", "ENDSEC", "0", "EOF", "");
   const files = {
-    "DXF자료/지적도.dxf": strToU8(dxf.join("\r\n")),
-    "SHP자료/지적도.prj": strToU8(prj5179),
-    "SHP자료/지적도.cpg": strToU8("UTF-8"),
+    ["DXF자료/" + name + ".dxf"]: strToU8(dxf.join("\r\n")),
+    ["SHP자료/" + name + ".prj"]: strToU8(prj5179),
+    ["SHP자료/" + name + ".cpg"]: strToU8("UTF-8"),
   };
   writeShape(rows, "POLYGON", shapes, (error, result) => {
     if (error) throw error;
     for (const ext of ["shp", "shx", "dbf"])
-      files["SHP자료/지적도." + ext] = new Uint8Array(result[ext].buffer);
+      files["SHP자료/" + name + "." + ext] = new Uint8Array(result[ext].buffer);
   });
   return files;
 }
@@ -256,10 +291,107 @@ async function aerial(point, radius, progress) {
     "JPG자료/항공사진.prj": strToU8(prj3857),
   };
 }
+// VWorld's data API accepts WGS84 search boxes. Keep adjacent box overlaps
+// from duplicating a feature and retain the full source attributes in GeoJSON.
+async function extraFeatures(layer, circle) {
+  const ring = circle.coordinates[0];
+  const xs = ring.map((p) => p[0]),
+    ys = ring.map((p) => p[1]);
+  const west = Math.min(...xs),
+    east = Math.max(...xs);
+  const south = Math.min(...ys),
+    north = Math.max(...ys);
+  const boxes = [];
+  for (let x = west; x < east; x += 0.01) {
+    for (let y = south; y < north; y += 0.01) {
+      boxes.push([x, y, Math.min(x + 0.01, east), Math.min(y + 0.01, north)]);
+    }
+  }
+  const selected = new Map();
+  await eachLimited(boxes, async (box) => {
+    let pages = 1;
+    for (let page = 1; page <= pages; page++) {
+      const response = await json("data", {
+        service: "data",
+        request: "GetFeature",
+        version: "2.0",
+        data: layer.id,
+        format: "json",
+        crs: "EPSG:4326",
+        size: 1000,
+        page,
+        geometry: true,
+        attribute: true,
+        geomFilter: "BOX(" + box.join(",") + ")",
+      });
+      if (response.status === "NOT_FOUND") break;
+      const features = response.result?.featureCollection?.features;
+      if (response.status !== "OK" || !Array.isArray(features))
+        throw Error("자료 응답 형식 오류");
+      pages = Number(response.page?.total ?? 1);
+      if (!Number.isSafeInteger(pages) || pages < 0)
+        throw Error("페이지 정보 오류");
+      for (const feature of features) {
+        const g = feature.geometry;
+        if (!g) continue;
+        if (!["Polygon", "MultiPolygon"].includes(g.type))
+          throw Error("예상하지 않은 도형 형식");
+        const id = feature.id ?? JSON.stringify([g, feature.properties]);
+        if (!selected.has(id) && intersects(g, circle))
+          selected.set(id, feature);
+      }
+    }
+  });
+  return [...selected.values()];
+}
+function projectedFeatures(features) {
+  return features.map(({ geometry, properties }) => {
+    const projectPolygon = (poly) =>
+      poly.map((ring) => ring.map((point) => forward(point.slice(0, 2))));
+    const coordinates =
+      geometry.type === "Polygon"
+        ? projectPolygon(geometry.coordinates)
+        : geometry.coordinates.map(projectPolygon);
+    return { properties, geometry: { type: geometry.type, coordinates } };
+  });
+}
 export async function makeZip(point, radius, progress) {
   const features = await parcels(forward(point), radius, progress);
   const files = vectorFiles(features);
   Object.assign(files, await aerial(point, radius, progress));
+  const circle = selectionGeometry(point, radius);
+  const report = [],
+    failed = [];
+  for (const layer of extraLayers) {
+    progress(layer.name + " 조회 중");
+    try {
+      const items = await extraFeatures(layer, circle);
+      if (items.length) {
+        const vectors = vectorFiles(projectedFeatures(items), layer);
+        files["추가자료/" + layer.name + ".geojson"] = strToU8(
+          JSON.stringify({ type: "FeatureCollection", features: items }),
+        );
+        Object.assign(files, vectors);
+      }
+      report.push(
+        layer.name +
+          " (" +
+          layer.id +
+          ") · " +
+          (items.length ? items.length + "건" : "반경 내 자료 없음"),
+      );
+    } catch (error) {
+      failed.push(layer.name);
+      report.push(
+        layer.name +
+          " (" +
+          layer.id +
+          ") · 수집 실패 · " +
+          (error.message || String(error)),
+      );
+    }
+  }
+  files["추가자료/수집결과.txt"] = strToU8(report.join("\r\n"));
   progress("ZIP 파일 생성 중");
-  return zipSync(files, { level: 2 });
+  return { zip: zipSync(files, { level: 2 }), failed };
 }

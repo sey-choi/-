@@ -86,7 +86,7 @@ async fn vworld(
     }
     let mut query = params;
     let url = match service.as_str() {
-        "search" | "address" | "wfs" | "wms" => {
+        "search" | "address" | "wfs" | "wms" | "data" => {
             query.insert("key".into(), cfg.key);
             format!("https://api.vworld.kr/req/{service}")
         }
