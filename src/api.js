@@ -15,7 +15,7 @@ function serviceError(data) {
       "브이월드 인증키가 만료되었습니다. API 설정에서 새 키를 입력해 주세요.",
     );
   if (/INVALID_KEY|INCORRECT_KEY|인증키|SERVICE_DENIED/i.test(text))
-    return Error("API 설정에서 인증키와 등록한 서비스 URL을 확인해 주세요.");
+    return Error("브이월드 인증키와 해당 키의 서비스 사용 권한을 확인해 주세요.");
   return Error(
     "브이월드가 자료를 반환하지 않았습니다. 키의 서비스 권한과 네트워크 연결을 확인해 주세요.",
   );

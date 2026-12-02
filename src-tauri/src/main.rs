@@ -11,6 +11,8 @@ use std::{
 use tauri::{ipc::Response, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+const REPOSITORY: &str = "https://github.com/sey-choi/-";
+
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Config {
     key: String,
@@ -38,25 +40,27 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-fn settings(state: State<Runtime>) -> (bool, String) {
-    let cfg = state.config.lock().unwrap();
-    (!cfg.key.is_empty(), cfg.domain.clone())
+fn settings(state: State<Runtime>) -> bool {
+    !state.config.lock().unwrap().key.is_empty()
 }
 #[tauri::command]
-fn configure(
-    app: tauri::AppHandle,
-    state: State<Runtime>,
-    key: String,
-    domain: String,
-) -> Result<(), String> {
+fn open_repository() -> Result<(), String> {
+    open::that(REPOSITORY).map_err(|err| err.to_string())
+}
+#[tauri::command]
+fn configure(app: tauri::AppHandle, state: State<Runtime>, key: String) -> Result<(), String> {
     let mut current = state.config.lock().unwrap();
+    let key = key.trim();
+    if key.is_empty() && !current.key.is_empty() {
+        return Ok(());
+    }
     let next = Config {
-        key: if key.trim().is_empty() {
-            current.key.clone()
+        key: key.into(),
+        domain: if key == current.key && !current.domain.is_empty() {
+            current.domain.clone()
         } else {
-            key.trim().into()
+            REPOSITORY.into()
         },
-        domain: domain.trim().into(),
     };
     if next.key.is_empty()
         || !next
@@ -65,11 +69,6 @@ fn configure(
             .all(|c| c.is_ascii_alphanumeric() || c == '-')
     {
         return Err("인증키를 확인해 주세요.".into());
-    }
-    let url =
-        reqwest::Url::parse(&next.domain).map_err(|_| "등록한 서비스 URL을 입력해 주세요.")?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err("서비스 URL 형식이 올바르지 않습니다.".into());
     }
     atomic_write(&config_path(&app), &serde_json::to_vec(&next).unwrap())?;
     *current = next;
@@ -178,6 +177,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             settings,
             configure,
+            open_repository,
             vworld,
             choose_destination,
             save_zip

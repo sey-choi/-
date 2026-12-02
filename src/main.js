@@ -2,6 +2,7 @@ import "./style.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
   Map as LibreMap,
+  LngLat,
   Marker,
   NavigationControl,
   ScaleControl,
@@ -13,19 +14,46 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import coast from "./korea-coast.json";
 import mask from "./korea-mask.json";
 import { addresses, reverse, bitmap } from "./api.js";
 import { makeZip, selectionGeometry } from "./export.js";
 
+import { getCurrentWindow } from "@tauri-apps/api/window";
+
 const $ = (id) => document.getElementById(id);
+const appWindow = getCurrentWindow();
+$("winMin").onclick = () => appWindow.minimize();
+$("winMax").onclick = () => appWindow.toggleMaximize();
+$("winClose").onclick = () => appWindow.close();
+async function syncWindowState() {
+  const maximized = await appWindow.isMaximized();
+  const label = maximized ? "이전 크기로 복원" : "최대화";
+  $("winMax").title = label;
+  $("winMax").setAttribute("aria-label", label);
+  $("maxIcon").setAttribute(
+    "d",
+    maximized ? "M5 5V2h9v9h-3 M2 5h9v9H2z" : "M3 3h10v10H3z",
+  );
+}
+window.addEventListener("resize", syncWindowState);
+syncWindowState();
 setWorkerUrl(new URL(workerUrl, location.href).href);
 const notice = (text) => {
   $("notice").textContent = text;
   $("notice").hidden = !text;
 };
-let [hasKey, domain] = await invoke("settings");
+let hasKey = await invoke("settings");
 $("version").textContent = "v" + (await getVersion());
-$("domain").value = domain || "http://localhost";
+$("repository").onclick = async (event) => {
+  event.preventDefault();
+  try {
+    await invoke("open_repository");
+  } catch {
+    $("configStatus").textContent =
+      "기본 브라우저에서 GitHub 링크를 열 수 없습니다.";
+  }
+};
 let selection,
   marker,
   searchTimer,
@@ -101,6 +129,10 @@ const map = new LibreMap({
         maxzoom: 19,
         attribution: "국토교통부 · 브이월드",
       },
+      land: {
+        type: "geojson",
+        data: { type: "Feature", properties: {}, geometry: coast },
+      },
       mask: {
         type: "geojson",
         data: { type: "Feature", properties: {}, geometry: mask },
@@ -109,11 +141,33 @@ const map = new LibreMap({
       selected: { type: "geojson", data: empty },
     },
     layers: [
-      { id: "base", type: "raster", source: "base" },
+      {
+        id: "sea",
+        type: "background",
+        paint: { "background-color": "#d9dbdc" },
+      },
+      {
+        id: "land",
+        type: "fill",
+        source: "land",
+        paint: { "fill-color": "#f6f6f6", "fill-outline-color": "#b7b9ba" },
+      },
+      {
+        id: "base",
+        type: "raster",
+        source: "base",
+        minzoom: 8,
+        paint: {
+          "raster-saturation": -1,
+          "raster-contrast": -0.08,
+          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 9, 1],
+        },
+      },
       {
         id: "cad",
         type: "raster",
         source: "cad",
+        paint: { "raster-saturation": -1 },
         minzoom: 15,
         layout: { visibility: hasKey ? "visible" : "none" },
       },
@@ -133,11 +187,39 @@ const map = new LibreMap({
         id: "foreign",
         type: "fill",
         source: "mask",
-        paint: { "fill-color": "#ebebeb", "fill-antialias": false },
+        paint: { "fill-color": "#d9dbdc", "fill-antialias": false },
       },
     ],
   },
 });
+// Use local labels at the national scale. Detailed raster labels take over at zoom 9.
+for (const [name, lng, lat, water] of [
+  ["서울", 126.978, 37.5665],
+  ["강릉", 128.876, 37.751],
+  ["대전", 127.385, 36.351],
+  ["대구", 128.601, 35.871],
+  ["광주", 126.852, 35.16],
+  ["부산", 129.076, 35.18],
+  ["제주", 126.531, 33.499],
+  ["서해", 125.45, 36.0, true],
+  ["남해", 128.08, 34.1, true],
+  ["동해", 130.46, 37, true],
+]) {
+  const element = document.createElement("span");
+  element.className = water ? "map-label sea-label" : "map-label city-label";
+  element.textContent = name;
+  new Marker({ element, anchor: "center" }).setLngLat([lng, lat]).addTo(map);
+}
+function fadeOverviewLabels() {
+  map
+    .getContainer()
+    .style.setProperty(
+      "--overview-labels",
+      Math.max(0, Math.min(1, 9 - map.getZoom())),
+    );
+}
+map.on("zoom", fadeOverviewLabels);
+fadeOverviewLabels();
 map.touchZoomRotate.disableRotation();
 map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 function limitZoom() {
@@ -211,11 +293,25 @@ function choose(item) {
     marker = new Marker({ element: el });
   }
   marker.setLngLat(item.point).addTo(map);
-  map.easeTo({
-    center: item.point,
-    zoom: Math.max(map.getZoom(), 16),
-    duration: 450,
-  });
+  const zoom = Math.max(map.getZoom(), 16);
+  const distance = map.getCenter().distanceTo(LngLat.convert(item.point));
+  const duration = Math.min(
+    1350,
+    480 +
+      80 * Math.abs(zoom - map.getZoom()) +
+      85 * Math.log1p(distance / 1000),
+  );
+  const camera = { center: item.point, zoom };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    map.jumpTo(camera);
+  } else {
+    map.flyTo({
+      ...camera,
+      duration,
+      curve: 1.25,
+      easing: (t) => t * t * (3 - 2 * t),
+    });
+  }
   draw();
 }
 map.on("click", async (e) => {
@@ -325,23 +421,26 @@ $("settingsTab").onclick = () => {
   $("key").placeholder = hasKey
     ? "저장된 키 유지 · 변경 시 입력"
     : "발급받은 인증키 입력";
-  $("dialog").showModal();
+  $("dialog").show();
+  document.querySelector("main").inert = true;
+  $("key").focus();
   $("settingsTab").classList.add("active");
-  $("mapTab").classList.remove("active");
 };
 $("close").onclick = () => $("dialog").close();
 $("dialog").onclose = () => {
   $("settingsTab").classList.remove("active");
-  $("mapTab").classList.add("active");
+  document.querySelector("main").inert = false;
+  $("settingsTab").focus();
   $("key").value = "";
 };
-$("mapTab").onclick = () => $("query").focus();
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && $("dialog").open) $("dialog").close();
+});
 $("configForm").onsubmit = async (e) => {
   e.preventDefault();
   try {
     await invoke("configure", {
       key: $("key").value,
-      domain: $("domain").value,
     });
     hasKey = true;
     layerError = "";

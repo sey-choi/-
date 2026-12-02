@@ -1,7 +1,7 @@
 {
   "productName": "지적도 다운로더",
   "mainBinaryName": "cadastral-downloader",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "kr.seychoi.cadastral",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -16,7 +16,8 @@
         "width": 1140,
         "height": 760,
         "minWidth": 600,
-        "minHeight": 480
+        "minHeight": 480,
+        "decorations": false
       }
     ],
     "security": {
@@ -32,7 +33,13 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      }
+    }
   },
   "plugins": {
     "updater": {

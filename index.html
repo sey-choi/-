@@ -6,17 +6,20 @@
     <title>지적도 다운로더</title>
   </head>
   <body>
-    <header>
-      <div class="brand">
-        <span class="logo" aria-hidden="true"></span
-        ><strong>지적도 다운로더</strong>
-      </div>
-      <nav aria-label="작업">
-        <button class="active" id="mapTab">지도</button
-        ><button id="settingsTab">API 설정</button>
-      </nav>
-      <div class="meta">
-        <span id="version"></span><span>제작 sey-choi</span>
+    <header class="titlebar" data-tauri-drag-region>
+      <button id="settingsTab" aria-haspopup="dialog">API 설정</button>
+      <span class="meta" data-tauri-drag-region>제작 sey-choi</span>
+      <span class="meta" id="version" data-tauri-drag-region></span>
+      <div class="window-controls">
+        <button id="winMin" aria-label="최소화" title="최소화">
+          <svg viewBox="0 0 16 16"><path d="M2 8.5h12" /></svg>
+        </button>
+        <button id="winMax" aria-label="최대화" title="최대화">
+          <svg viewBox="0 0 16 16"><path id="maxIcon" d="M3 3h10v10H3z" /></svg>
+        </button>
+        <button id="winClose" aria-label="닫기" title="닫기">
+          <svg viewBox="0 0 16 16"><path d="m3 3 10 10M13 3 3 13" /></svg>
+        </button>
       </div>
     </header>
     <main>
@@ -97,9 +100,12 @@
           placeholder="브이월드에서 발급받은 키"
         />
         <p>입력한 키는 이 PC에 저장됩니다.</p>
-        <label for="domain">등록한 서비스 URL</label
-        ><input id="domain" type="url" required />
-        <p>키 발급 시 등록한 서비스 주소를 입력하세요.</p>
+        <p class="repository">
+          GitHub ·
+          <a id="repository" href="https://github.com/sey-choi/-"
+            >github.com/sey-choi/-</a
+          >
+        </p>
         <div id="configStatus" role="status"></div>
         <button class="primary" id="saveConfig">설정 저장</button>
       </form>

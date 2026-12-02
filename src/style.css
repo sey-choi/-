@@ -1,3 +1,8 @@
+:root {
+  --search-control-height: 38px;
+  --surface-shadow: 0 2px 5px #1919190b, 0 6px 18px #19191912;
+  --ease-out: cubic-bezier(0.22, 0.72, 0.24, 1);
+}
 * {
   box-sizing: border-box;
 }
@@ -33,62 +38,59 @@ input:focus-visible {
 [hidden] {
   display: none !important;
 }
-header {
+
+.titlebar {
   height: 32px;
-  padding: 0 16px;
   display: flex;
   align-items: center;
-  gap: 24px;
-  background: #fff;
+  gap: 13px;
+  padding-left: 5px;
+  background: white;
   border-bottom: 1px solid #dadada;
-  position: relative;
-  z-index: 2;
+  user-select: none;
 }
-.brand,
-.meta,
-nav,
+#settingsTab {
+  padding: 0 11px;
+  height: 100%;
+  font-size: 12px;
+  font-weight: 650;
+}
+#settingsTab:hover,
+#settingsTab.active,
+.window-controls button:hover {
+  background: #ededed;
+}
+.meta {
+  color: #666;
+  font-size: 12px;
+}
+.window-controls {
+  margin-left: auto;
+  height: 100%;
+  display: flex;
+}
+.window-controls button {
+  width: 46px;
+  display: grid;
+  place-items: center;
+}
+.window-controls svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  pointer-events: none;
+}
+#winClose:hover {
+  background: #222;
+  color: white;
+}
 .searchline,
-#actions,
 .dialoghead,
 .legend {
   display: flex;
   align-items: center;
-}
-.brand {
-  gap: 7px;
-  font-size: 14px;
-  letter-spacing: -1px;
-}
-.logo {
-  width: 22px;
-  height: 22px;
-  background: transparent url("../src-tauri/icons/icon.png") center/cover;
-}
-.meta {
-  margin-left: auto;
-  gap: 13px;
-  color: #666666;
-  font-size: 12px;
-}
-.meta span + span {
-  border-left: 1px solid #dddddd;
-  padding-left: 13px;
-}
-nav {
-  height: 100%;
-  gap: 12px;
-}
-nav button {
-  height: 100%;
-  padding: 0 10px;
-  font-weight: 650;
-  color: #626262;
-  font-size: 12px;
-  border-bottom: 2px solid transparent;
-}
-nav .active {
-  border-color: #191919;
-  color: #181818;
 }
 main {
   position: relative;
@@ -107,7 +109,7 @@ main {
   padding: 10px 13px;
   background: #fffffff5;
   border: 1px solid #dadada;
-  border-radius: 7px;
+  border-radius: 10px;
   font-size: 12px;
   font-weight: 650;
 }
@@ -133,13 +135,20 @@ main {
 #notice {
   border-radius: 12px;
   background: white;
-  border: 1px solid #cecece;
-  box-shadow: 0 5px 25px #00000019;
+  border: 1px solid #00000018;
+  box-shadow: var(--surface-shadow);
+}
+.searchcard {
+  height: var(--search-control-height);
+}
+.repository a {
+  color: #222;
+  text-underline-offset: 2px;
 }
 .searchline {
   padding: 0 16px;
   gap: 14px;
-  height: 59px;
+  height: 100%;
 }
 .glass {
   width: 16px;
@@ -166,8 +175,11 @@ main {
   border: 0;
   outline: 0;
 }
-.searchline:focus-within {
-  box-shadow: inset 0 -2px #666666;
+.searchcard:focus-within {
+  border-color: #777;
+  box-shadow:
+    0 2px 6px #0001,
+    0 6px 20px #0002;
 }
 .searchline button,
 #close {
@@ -185,15 +197,15 @@ main {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 32px;
+  height: var(--search-control-height);
   padding: 0 12px;
   background: white;
-  border: 1px solid #aaa;
-  border-radius: 7px;
+  border: 1px solid #00000020;
+  border-radius: 10px;
   color: #171717;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: 0 2px 8px #00000012;
+  box-shadow: var(--surface-shadow);
 }
 .radius-control {
   cursor: text;
@@ -217,7 +229,7 @@ main {
   margin: 0;
 }
 #download {
-  border-color: #292929;
+  border-color: #00000038;
 }
 #download:hover {
   background: #ededed;
@@ -226,7 +238,7 @@ main {
   background: #242424;
   color: white;
   padding: 10px 16px;
-  border-radius: 7px;
+  border-radius: 10px;
   font-weight: 650;
 }
 .primary:hover {
@@ -287,8 +299,15 @@ dialog {
   width: min(400px, 95vw);
   color: inherit;
 }
-dialog::backdrop {
-  background: #1010104d;
+dialog {
+  position: fixed;
+  inset: 32px 0 0;
+  height: fit-content;
+  margin: auto;
+  box-shadow:
+    0 4px 12px #0001,
+    0 18px 58px #0002;
+  z-index: 2;
 }
 .dialoghead {
   justify-content: space-between;
@@ -326,15 +345,98 @@ dialog p {
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
 }
-@media (max-width: 700px) {
-  header {
-    gap: 14px;
-    padding: 0 14px;
+
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
   }
-  .meta {
-    gap: 6px;
+  to {
+    opacity: 1;
+    translate: 0 0;
   }
-  .brand {
-    font-size: 14px;
+}
+.searchcard,
+#results:not([hidden]),
+#notice:not([hidden]),
+#actions:not([hidden]) {
+  animation: surface-in 190ms var(--ease-out);
+}
+.searchcard,
+.radius-control,
+button {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 180ms ease,
+    scale 160ms var(--ease-out);
+}
+#download:hover,
+.primary:hover {
+  box-shadow:
+    0 3px 8px #0001,
+    0 8px 20px #0002;
+}
+#download:active:not(:disabled),
+.primary:active:not(:disabled),
+#clear:active,
+#close:active {
+  scale: 0.975;
+}
+dialog {
+  opacity: 0;
+  translate: 0 8px;
+  scale: 0.985;
+  transition:
+    opacity 170ms ease,
+    translate 220ms var(--ease-out),
+    scale 220ms var(--ease-out),
+    display 220ms allow-discrete;
+}
+dialog[open] {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    translate: 0 8px;
+    scale: 0.985;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}
+
+.map-label {
+  pointer-events: none;
+  user-select: none;
+  opacity: var(--overview-labels, 1);
+}
+.city-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #4b4b4b;
+  font-size: 11px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px white;
+}
+.city-label::before {
+  content: "";
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #737373;
+}
+.sea-label {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  color: #777;
 }
