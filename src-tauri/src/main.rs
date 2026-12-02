@@ -21,6 +21,7 @@ struct Config {
 struct Runtime {
     config: Mutex<Config>,
     destination: Mutex<Option<PathBuf>>,
+    last_saved: Mutex<Option<PathBuf>>,
     http: reqwest::Client,
 }
 fn config_path(app: &tauri::AppHandle) -> PathBuf {
@@ -138,6 +139,15 @@ async fn choose_destination(app: tauri::AppHandle, name: String) -> Result<bool,
         .map(|p| p.into_path())
         .transpose()
         .map_err(|e| e.to_string())?;
+    if let Some(p) = &path {
+        if !p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+        {
+            return Err("파일 이름의 확장자를 .zip으로 지정해 주세요.".into());
+        }
+    }
     let selected = path.is_some();
     *app.state::<Runtime>().destination.lock().unwrap() = path;
     Ok(selected)
@@ -153,7 +163,24 @@ fn save_zip(state: State<Runtime>, request: tauri::ipc::Request<'_>) -> Result<(
         .unwrap()
         .take()
         .ok_or("저장 경로를 선택해 주세요.")?;
-    atomic_write(&path, data)
+    atomic_write(&path, data)?;
+    *state.last_saved.lock().unwrap() = Some(path);
+    Ok(())
+}
+#[tauri::command]
+fn open_saved(state: State<Runtime>, folder: bool) -> Result<(), String> {
+    let path = state
+        .last_saved
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("저장된 ZIP 파일이 없습니다.")?;
+    let target = if folder {
+        path.parent().ok_or("저장 폴더를 찾을 수 없습니다.")?
+    } else {
+        path.as_path()
+    };
+    open::that(target).map_err(|e| format!("열 수 없습니다. {e}"))
 }
 fn main() {
     tauri::Builder::default()
@@ -168,6 +195,7 @@ fn main() {
             app.manage(Runtime {
                 config: Mutex::new(cfg),
                 destination: Mutex::new(None),
+                last_saved: Mutex::new(None),
                 http: reqwest::Client::builder()
                     .timeout(Duration::from_secs(20))
                     .build()?,
@@ -180,7 +208,8 @@ fn main() {
             open_repository,
             vworld,
             choose_destination,
-            save_zip
+            save_zip,
+            open_saved
         ])
         .run(tauri::generate_context!())
         .expect("Tauri startup failed");

@@ -153,22 +153,7 @@ export function vectorFiles(features, layer = parcelLayer) {
   const rows = [],
     shapes = [],
     chunks = [],
-    dxf = [
-      "0",
-      "SECTION",
-      "2",
-      "HEADER",
-      "9",
-      "$ACADVER",
-      "1",
-      "AC1009",
-      "0",
-      "ENDSEC",
-      "0",
-      "SECTION",
-      "2",
-      "ENTITIES",
-    ];
+    dxf = [];
   for (const { properties: p = {}, geometry: g } of features) {
     rows.push(
       Object.fromEntries(
@@ -222,9 +207,7 @@ export function vectorFiles(features, layer = parcelLayer) {
     dxf.length = 0;
     shapes.push(rings);
   }
-  chunks.push("0\r\nENDSEC\r\n0\r\nEOF\r\n");
   const files = {
-    ["DXF자료/" + name + ".dxf"]: strToU8(chunks.join("\r\n")),
     ["SHP자료/" + name + ".prj"]: strToU8(prj5179),
     ["SHP자료/" + name + ".cpg"]: strToU8("UTF-8"),
   };
@@ -237,7 +220,54 @@ export function vectorFiles(features, layer = parcelLayer) {
   parts.dbf = new Uint8Array(dbf.structure(rows, columns).buffer);
   for (const [ext, data] of Object.entries(parts))
     files["SHP자료/" + name + "." + ext] = data;
-  return files;
+  return {
+    files,
+    cad: {
+      name: cadLayer,
+      entities: strToU8(chunks.join("\r\n") + (chunks.length ? "\r\n" : "")),
+    },
+  };
+}
+function mergedDrawing(layers) {
+  const header = [
+    0,
+    "SECTION",
+    2,
+    "HEADER",
+    9,
+    "$ACADVER",
+    1,
+    "AC1009",
+    0,
+    "ENDSEC",
+    0,
+    "SECTION",
+    2,
+    "TABLES",
+    0,
+    "TABLE",
+    2,
+    "LAYER",
+    70,
+    layers.length + 1,
+  ];
+  for (const name of ["0", ...layers.map((layer) => layer.name)])
+    header.push(0, "LAYER", 2, name, 70, 0, 62, 7, 6, "CONTINUOUS");
+  header.push(0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES");
+  const parts = [
+    strToU8(header.join("\r\n") + "\r\n"),
+    ...layers.map((layer) => layer.entities),
+    strToU8("0\r\nENDSEC\r\n0\r\nEOF\r\n"),
+  ];
+  const drawing = new Uint8Array(
+    parts.reduce((size, part) => size + part.length, 0),
+  );
+  let offset = 0;
+  for (const part of parts) {
+    drawing.set(part, offset);
+    offset += part.length;
+  }
+  return drawing;
 }
 async function aerial(point, radius, progress) {
   const ring = selectionGeometry(point, radius).coordinates[0].map((p) =>
@@ -375,7 +405,8 @@ function projectedFeatures(features) {
 }
 export async function makeZip(point, radius, progress) {
   const features = await parcels(forward(point), radius, progress);
-  const files = vectorFiles(features);
+  const { files, cad } = vectorFiles(features);
+  const layers = [cad];
   Object.assign(files, await aerial(point, radius, progress));
   const circle = selectionGeometry(point, radius);
   const report = [],
@@ -396,7 +427,8 @@ export async function makeZip(point, radius, progress) {
         files["추가자료/" + layer.name + ".geojson"] = strToU8(
           JSON.stringify({ type: "FeatureCollection", features: items }),
         );
-        Object.assign(files, vectors);
+        Object.assign(files, vectors.files);
+        layers.push(vectors.cad);
       }
       report.push(
         layer.name +
@@ -417,6 +449,7 @@ export async function makeZip(point, radius, progress) {
     }
   }
   files["추가자료/수집결과.txt"] = strToU8(report.join("\r\n"));
+  files["DXF자료/통합지적도.dxf"] = mergedDrawing(layers);
   progress(4, "ZIP 압축 중");
   const zip = await new Promise((resolve, reject) =>
     compressZip(files, { level: 2 }, (err, data) =>

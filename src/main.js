@@ -40,6 +40,7 @@ window.addEventListener("resize", syncWindowState);
 syncWindowState();
 setWorkerUrl(new URL(workerUrl, location.href).href);
 const notice = (text) => {
+  if (!text) $("savedActions").hidden = true;
   $("notice").textContent = text;
   $("notice").hidden = !text;
 };
@@ -97,7 +98,7 @@ addProtocol("cad", async ({ url }, abort) => {
     .split("?")[0]
     .split("/");
   const bbox = decodeURIComponent(encodedBox);
-  // The line styles return transparent images outside their supported map scales.
+  // VWorld cadastral styles are visible only within their supported map scales.
   const pixels = Number(zoom) === 16 ? 512 : 256;
   try {
     const img = await bitmap("wms", {
@@ -105,7 +106,7 @@ addProtocol("cad", async ({ url }, abort) => {
       request: "GetMap",
       version: "1.3.0",
       layers: "lp_pa_cbnd_bonbun,lp_pa_cbnd_bubun",
-      styles: "lp_pa_cbnd_bonbun_line,lp_pa_cbnd_bubun_line",
+      styles: "lp_pa_cbnd_bonbun,lp_pa_cbnd_bubun",
       exceptions: "XML",
       crs: "EPSG:3857",
       bbox,
@@ -126,9 +127,25 @@ addProtocol("cad", async ({ url }, abort) => {
     const context = surface.getContext("2d");
     context.drawImage(img, 0, 0);
     img.close();
-    context.globalCompositeOperation = "source-in";
-    context.fillStyle = "#aa5748";
-    context.fillRect(0, 0, surface.width, surface.height);
+    // VWorld paints blue and brown lot numbers, orange lines and pale parcel fills.
+    // Keep the numbers and boundaries transparent over both basemaps.
+    const pixelData = context.getImageData(0, 0, surface.width, surface.height);
+    const rgba = pixelData.data;
+    for (let i = 0; i < rgba.length; i += 4) {
+      const r = rgba[i],
+        g = rgba[i + 1],
+        b = rgba[i + 2];
+      if (r === g && g === b) {
+        // Semi-transparent white is parcel fill. Opaque white outlines the text.
+        if (rgba[i + 3] < 128) rgba[i + 3] = 0;
+        continue;
+      }
+      const label = b > r || (r < 195 && g < 135);
+      rgba[i] = label ? 58 : 170;
+      rgba[i + 1] = label ? 44 : 87;
+      rgba[i + 2] = label ? 44 : 72;
+    }
+    context.putImageData(pixelData, 0, 0);
     return { data: surface.transferToImageBitmap() };
   } catch (e) {
     if (!abort.signal.aborted) {
@@ -366,7 +383,7 @@ function updateLegend() {
       ? "확대 시 표시"
       : layerError
         ? layerError
-        : "경계선 켜짐";
+        : "경계선 · 지번";
   $("layerStatus").title = layerError;
 }
 $("imageryToggle").onclick = () => {
@@ -559,9 +576,7 @@ document.addEventListener("pointerdown", (e) => {
   }
 });
 $("settingsTab").onclick = () => {
-  $("key").placeholder = hasKey
-    ? "••••••••  저장된 키"
-    : "발급받은 키 입력";
+  $("key").placeholder = hasKey ? "••••••••  저장된 키" : "발급받은 키 입력";
   $("dialog").show();
   document.querySelector("main").inert = true;
   $("key").focus();
@@ -595,6 +610,18 @@ $("configForm").onsubmit = async (e) => {
     $("configStatus").textContent = String(e);
   }
 };
+for (const [id, folder] of [
+  ["openZip", false],
+  ["openFolder", true],
+]) {
+  $(id).onclick = async () => {
+    try {
+      await invoke("open_saved", { folder });
+    } catch (e) {
+      notice(e.message || String(e));
+    }
+  };
+}
 $("download").onclick = async () => {
   if (!selection || busy) return;
   if (!$("radius").reportValidity() || !Number.isFinite(radius())) return;
@@ -614,6 +641,7 @@ $("download").onclick = async () => {
     const { zip, failed } = await makeZip(point, r, showDownloadProgress);
     showDownloadProgress(4, "파일 저장 중");
     await invoke("save_zip", zip);
+    $("savedActions").hidden = false;
     notice(
       failed.length
         ? "ZIP 저장 완료 · 추가 자료 수집 실패: " + failed.join(", ")

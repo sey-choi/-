@@ -417,6 +417,7 @@ dialog p {
 .searchcard,
 #results:not([hidden]),
 #notice:not([hidden]),
+#savedActions:not([hidden]),
 .imagery-toggle,
 #saveConfig,
 #actions:not([hidden]) > * {
@@ -502,4 +503,22 @@ dialog[open] {
   height: 6px;
   margin-top: 6px;
   accent-color: #476b64;
+}
+
+#savedActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+#savedActions button {
+  background: white;
+  color: #222;
+  border: 1px solid #00000018;
+  border-radius: 12px;
+  box-shadow: var(--surface-shadow);
+  height: var(--search-control-height);
+  font-size: 13px;
+}
+#savedActions button:hover {
+  background: #f4f4f4;
 }
