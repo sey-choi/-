@@ -54,24 +54,6 @@
         <small id="layerStatus">확대 시 표시</small>
       </div>
       <div class="dock">
-        <section id="exportProgress" hidden aria-label="다운로드 진행">
-          <div>
-            <strong id="progressTitle" role="status"></strong
-            ><span id="progressCount"></span>
-          </div>
-          <progress id="progressBar" aria-label="현재 단계 진행률"></progress>
-        </section>
-        <div id="notice" role="status" hidden></div>
-        <div id="savedActions" hidden>
-          <button id="openZip" type="button">ZIP 열기</button>
-          <button id="openFolder" type="button">저장 폴더 열기</button>
-        </div>
-        <div
-          id="results"
-          role="listbox"
-          aria-label="주소 검색 결과"
-          hidden
-        ></div>
         <section class="searchcard">
           <div class="searchline">
             <span class="glass" aria-hidden="true"></span
@@ -87,6 +69,12 @@
             /><button id="clear" aria-label="검색 지우기" hidden>×</button>
           </div>
         </section>
+        <div
+          id="results"
+          role="listbox"
+          aria-label="주소 검색 결과"
+          hidden
+        ></div>
         <div id="actions" hidden>
           <label class="radius-control" for="radius"
             ><span>반경</span>
@@ -120,6 +108,18 @@
             </svg>
             ZIP 다운로드
           </button>
+        </div>
+        <section id="exportProgress" hidden aria-label="다운로드 진행">
+          <div>
+            <strong id="progressTitle" role="status"></strong
+            ><span id="progressCount"></span>
+          </div>
+          <progress id="progressBar" aria-label="현재 단계 진행률"></progress>
+        </section>
+        <div id="notice" role="status" hidden></div>
+        <div id="savedActions" hidden>
+          <button id="openZip" type="button">ZIP 열기</button>
+          <button id="openFolder" type="button">저장 폴더 열기</button>
         </div>
       </div>
     </main>

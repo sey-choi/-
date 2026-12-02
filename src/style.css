@@ -161,6 +161,10 @@ main {
   font-weight: 550;
 }
 .legend small {
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
   color: #636363;
   font-weight: 400;
@@ -171,12 +175,24 @@ main {
 }
 .dock {
   position: absolute;
-  bottom: 38px;
+  top: 15px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(480px, calc(100% - 42px));
+  width: min(480px, calc(100% - 360px));
   display: grid;
   gap: 7px;
+}
+@media (max-width: 800px) {
+  .legend {
+    top: auto;
+    bottom: 32px;
+    left: 12px;
+  }
+  .dock {
+    left: 12px;
+    transform: none;
+    width: min(480px, calc(100% - 172px));
+  }
 }
 .searchcard,
 #exportProgress,

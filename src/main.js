@@ -304,7 +304,7 @@ const provinceLayers = [
     },
   },
 ].map((layer) => ({ ...layer, source: "provinces", maxzoom: 9 }));
-const overviewPadding = { left: 25, right: 25, top: 24, bottom: 118 };
+const overviewPadding = { left: 25, right: 25, top: 76, bottom: 32 };
 const map = new LibreMap({
   container: "map",
   bounds,
@@ -585,11 +585,11 @@ let radiusFitId = 0;
 let activeFit = null;
 function visibleRadiusPixels() {
   const rect = $("map").getBoundingClientRect();
-  const availableBelow =
-    dock.getBoundingClientRect().top - (rect.top + rect.height / 2);
+  const availableAbove =
+    rect.top + rect.height / 2 - dock.getBoundingClientRect().bottom;
   return Math.max(
     8,
-    Math.min(rect.width / 2 - 22, rect.height / 2 - 56, availableBelow - 12),
+    Math.min(rect.width / 2 - 22, rect.height / 2 - 56, availableAbove - 12),
   );
 }
 function fitRadius(followSelection = false) {
