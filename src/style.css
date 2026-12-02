@@ -70,6 +70,10 @@ input:focus-visible {
   border-bottom: 1px solid #dadada;
   user-select: none;
 }
+#settingsTab,
+.titlebar .meta {
+  font-size: 12px;
+}
 #settingsTab {
   margin-left: auto;
   padding: 0 11px;
@@ -143,15 +147,6 @@ main {
 }
 .imagery-toggle:active {
   scale: 0.97;
-}
-#map.imagery-view .map-label {
-  color: white;
-  text-shadow:
-    0 1px 3px #000,
-    0 0 4px #000;
-}
-#map.imagery-view .city-label::before {
-  background: white;
 }
 .legend {
   position: absolute;
@@ -349,7 +344,7 @@ main {
 dialog {
   border: 1px solid #cccccc;
   border-radius: 14px;
-  padding: 16px 18px;
+  padding: 20px;
   width: min(330px, 95vw);
   text-align: center;
   color: inherit;
@@ -367,7 +362,7 @@ dialog {
 .dialoghead {
   position: relative;
   justify-content: center;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 #close {
   position: absolute;
@@ -382,14 +377,12 @@ h2 {
   font-size: 16px;
   margin: 0;
 }
-dialog label {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  margin: 0 0 4px;
+#key,
+#saveConfig {
+  height: 36px;
+  width: 100%;
 }
 dialog input {
-  width: 100%;
   text-align: center;
   padding: 6px 9px;
   border: 1px solid #cccccc;
@@ -398,12 +391,10 @@ dialog input {
 dialog p {
   font-size: 12px;
   color: #666666;
-  margin: 6px 0;
+  margin: 10px 0;
 }
 #saveConfig {
-  margin-top: 4px;
-  padding: 7px 12px;
-  width: 100%;
+  padding: 0 12px;
 }
 #configStatus {
   color: #9f492f;
@@ -489,33 +480,6 @@ dialog[open] {
       opacity 160ms ease,
       display 160ms allow-discrete;
   }
-}
-
-.map-label {
-  pointer-events: none;
-  user-select: none;
-  opacity: var(--overview-labels, 1);
-}
-.city-label {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #4b4b4b;
-  font-size: 11px;
-  font-weight: 600;
-  text-shadow: 0 1px 3px white;
-}
-.city-label::before {
-  content: "";
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #737373;
-}
-.sea-label {
-  font-size: 13px;
-  letter-spacing: 0.22em;
-  color: #496975;
 }
 
 #exportProgress {

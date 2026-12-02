@@ -138,6 +138,118 @@ addProtocol("cad", async ({ url }, abort) => {
     throw e;
   }
 });
+// Draw only geographic shapes. Names, transit stops and POIs live in separate
+// vector layers and are intentionally absent from the basemap style.
+const baseLayers = [
+  {
+    id: "neighborhoods",
+    type: "fill",
+    "source-layer": "landuse",
+    minzoom: 8,
+    filter: [
+      "in",
+      "class",
+      "residential",
+      "commercial",
+      "retail",
+      "industrial",
+    ],
+    paint: {
+      "fill-color": [
+        "match",
+        ["get", "class"],
+        "residential",
+        "#ffe5cf",
+        "commercial",
+        "#ffe0df",
+        "retail",
+        "#ffe0df",
+        "#f2e6f9",
+      ],
+    },
+  },
+  {
+    id: "greenery",
+    type: "fill",
+    "source-layer": "landcover",
+    minzoom: 6,
+    filter: ["in", "class", "wood", "grass", "farmland"],
+    paint: {
+      "fill-color": [
+        "match",
+        ["get", "class"],
+        "farmland",
+        "#faefbd",
+        "grass",
+        "#dbf2c5",
+        "#bde8ce",
+      ],
+    },
+  },
+  {
+    id: "parks",
+    type: "fill",
+    "source-layer": "park",
+    minzoom: 10,
+    paint: { "fill-color": "#c2efce" },
+  },
+  {
+    id: "water",
+    type: "fill",
+    "source-layer": "water",
+    minzoom: 8,
+    paint: { "fill-color": "#bde1f5" },
+  },
+  {
+    id: "rivers",
+    type: "line",
+    "source-layer": "waterway",
+    minzoom: 10,
+    paint: {
+      "line-color": "#a7d6f0",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 17, 3],
+    },
+  },
+  {
+    id: "buildings",
+    type: "fill",
+    "source-layer": "building",
+    minzoom: 14,
+    paint: { "fill-color": "#e3d5f4", "fill-outline-color": "#cdb8e2" },
+  },
+  {
+    id: "roads",
+    type: "line",
+    "source-layer": "transportation",
+    minzoom: 10,
+    filter: [
+      "in",
+      "class",
+      "motorway",
+      "trunk",
+      "primary",
+      "secondary",
+      "tertiary",
+      "minor",
+      "service",
+    ],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#fffdf5",
+      "line-width": [
+        "interpolate",
+        ["exponential", 1.6],
+        ["zoom"],
+        10,
+        0.7,
+        15,
+        2.5,
+        19,
+        14,
+      ],
+    },
+  },
+].map((layer) => ({ ...layer, source: "base" }));
 const overviewPadding = { left: 25, right: 25, top: 24, bottom: 118 };
 const map = new LibreMap({
   container: "map",
@@ -154,13 +266,7 @@ const map = new LibreMap({
   style: {
     version: 8,
     sources: {
-      base: {
-        type: "raster",
-        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution: "© OpenStreetMap contributors",
-      },
+      base: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
       imagery: {
         type: "raster",
         tiles: [
@@ -194,7 +300,7 @@ const map = new LibreMap({
       {
         id: "sea",
         type: "background",
-        paint: { "background-color": "#d5e0ef" },
+        paint: { "background-color": "#bde1f5" },
       },
       {
         id: "land",
@@ -206,25 +312,14 @@ const map = new LibreMap({
             ["linear"],
             ["zoom"],
             7,
-            "#deeee4",
+            "#dcf4d2",
             10,
-            "#f5ebdf",
+            "#fff1da",
           ],
-          "fill-outline-color": "#94afa7",
+          "fill-outline-color": "#8bbdac",
         },
       },
-      {
-        id: "base",
-        type: "raster",
-        source: "base",
-        minzoom: 8,
-        paint: {
-          "raster-saturation": -0.45,
-          "raster-brightness-min": 0.1,
-          "raster-contrast": -0.08,
-          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 9, 0.9],
-        },
-      },
+      ...baseLayers,
       {
         id: "imagery",
         source: "imagery",
@@ -249,39 +344,11 @@ const map = new LibreMap({
         id: "foreign",
         type: "fill",
         source: "mask",
-        paint: { "fill-color": "#d5e0ef", "fill-antialias": false },
+        paint: { "fill-color": "#bde1f5", "fill-antialias": false },
       },
     ],
   },
 });
-// Use local labels at the national scale. Detailed raster labels take over at zoom 9.
-for (const [name, lng, lat, water] of [
-  ["서울", 126.978, 37.5665],
-  ["강릉", 128.876, 37.751],
-  ["대전", 127.385, 36.351],
-  ["대구", 128.601, 35.871],
-  ["광주", 126.852, 35.16],
-  ["부산", 129.076, 35.18],
-  ["제주", 126.531, 33.499],
-  ["서해", 125.45, 36.0, true],
-  ["남해", 128.08, 34.1, true],
-  ["동해", 130.46, 37, true],
-]) {
-  const element = document.createElement("span");
-  element.className = water ? "map-label sea-label" : "map-label city-label";
-  element.textContent = name;
-  new Marker({ element, anchor: "center" }).setLngLat([lng, lat]).addTo(map);
-}
-function fadeOverviewLabels() {
-  map
-    .getContainer()
-    .style.setProperty(
-      "--overview-labels",
-      Math.max(0, Math.min(1, 9 - map.getZoom())),
-    );
-}
-map.on("zoom", fadeOverviewLabels);
-fadeOverviewLabels();
 map.touchZoomRotate.disableRotation();
 map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 function limitZoom() {
@@ -305,10 +372,10 @@ function updateLegend() {
 $("imageryToggle").onclick = () => {
   const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
   map.setLayoutProperty("imagery", "visibility", active ? "visible" : "none");
-  map.setLayoutProperty("base", "visibility", active ? "none" : "visible");
+  for (const { id } of baseLayers)
+    map.setLayoutProperty(id, "visibility", active ? "none" : "visible");
   map.setPaintProperty("cad", "raster-brightness-min", active ? 0.42 : 0);
   map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
-  $("map").classList.toggle("imagery-view", active);
   $("imageryToggle").setAttribute("aria-pressed", String(active));
 };
 map.on("style.load", () => {
@@ -493,8 +560,8 @@ document.addEventListener("pointerdown", (e) => {
 });
 $("settingsTab").onclick = () => {
   $("key").placeholder = hasKey
-    ? "••••••••  저장된 인증키"
-    : "발급받은 인증키 입력";
+    ? "••••••••  저장된 키"
+    : "발급받은 키 입력";
   $("dialog").show();
   document.querySelector("main").inert = true;
   $("key").focus();
