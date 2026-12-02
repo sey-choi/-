@@ -510,11 +510,13 @@ function choose(item) {
   }
   marker.setLngLat(item.point).addTo(map);
   draw();
-  fitRadius(850);
+  followingSelection = true;
+  fitRadius(true);
 }
 const dock = document.querySelector(".dock");
-const defaultMaxZoom = 19;
+let followingSelection = false;
 let radiusFitId = 0;
+let activeFit = null;
 function visibleRadiusPixels() {
   const rect = $("map").getBoundingClientRect();
   const availableBelow =
@@ -524,7 +526,7 @@ function visibleRadiusPixels() {
     Math.min(rect.width / 2 - 22, rect.height / 2 - 56, availableBelow - 12),
   );
 }
-function fitRadius(baseDuration = 350) {
+function fitRadius(followSelection = false) {
   if (!selection || !$("radius").validity.valid) return;
   const item = selection;
   const center = MercatorCoordinate.fromLngLat(item.point);
@@ -540,61 +542,66 @@ function fitRadius(baseDuration = 350) {
   }
   const zoom = Math.max(
     map.getMinZoom(),
-    Math.min(defaultMaxZoom, Math.log2(visibleRadiusPixels() / (512 * span))),
+    Math.min(map.getMaxZoom(), Math.log2(visibleRadiusPixels() / (512 * span))),
   );
-  // Let a growing circle animate out before applying its tighter zoom limit.
-  if (zoom > map.getMaxZoom()) map.setMaxZoom(zoom);
+  // A dock resize often follows selection in the very next frame.
+  if (
+    !followSelection &&
+    activeFit?.item === item &&
+    Math.abs(activeFit.zoom - zoom) < 0.001
+  )
+    return;
+  const follow =
+    followSelection || (activeFit?.follow && activeFit.item === item);
+  const id = ++radiusFitId;
+  activeFit = { item, zoom, follow };
   const distance = map.getCenter().distanceTo(LngLat.convert(item.point));
   const reducedMotion = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
   const duration = reducedMotion
-    ? 0
+    ? follow
+      ? 800
+      : 380
     : Math.min(
-        1800,
-        baseDuration +
-          90 * Math.abs(zoom - map.getZoom()) +
-          90 * Math.log1p(distance / 1000),
+        2400,
+        (follow ? 1300 : 420) +
+          110 * Math.abs(zoom - map.getZoom()) +
+          120 * Math.log1p(distance / 1000),
       );
-  const id = ++radiusFitId;
-  map.stop();
-  map.easeTo(
-    {
-      center: item.point,
-      padding: { left: 0, right: 0, top: 0, bottom: 0 },
-      offset: [0, 0],
-      zoom,
-      duration,
-      essential: true,
-      easing: (t) => t * t * (3 - 2 * t),
-    },
-    { radiusFit: id, radiusZoom: zoom },
-  );
+  const camera = {
+    center: item.point,
+    padding: { left: 0, right: 0, top: 0, bottom: 0 },
+    zoom,
+    duration,
+    essential: true,
+    easing: (t) => t * t * (3 - 2 * t),
+  };
+  const eventData = { radiusFit: id };
+  if (follow && !reducedMotion) map.flyTo({ ...camera, curve: 1.6 }, eventData);
+  else map.easeTo(camera, eventData);
 }
 const refitSelection = () => {
-  if (selection) fitRadius();
+  if (followingSelection) fitRadius();
 };
 new ResizeObserver(refitSelection).observe(dock);
 map.on("resize", refitSelection);
 map.on("moveend", (event) => {
-  if (selection && event.radiusFit === radiusFitId) {
-    // Resize can produce additional moveend events while easeTo is still active.
-    if (Math.abs(map.getZoom() - event.radiusZoom) < 0.001)
-      map.setMaxZoom(event.radiusZoom);
-    return;
-  }
-  if (!event.originalEvent || !selection || !$("radius").validity.valid) return;
-  const rect = $("map").getBoundingClientRect();
-  const bottom = dock.getBoundingClientRect().top - rect.top - 6;
-  const clipped = selectionGeometry(
-    selection.point,
-    radius(),
-  ).coordinates[0].some((p) => {
-    const { x, y } = map.project(p);
-    return x < 4 || y < 4 || x > rect.width - 4 || y > bottom;
-  });
-  if (clipped) fitRadius();
+  if (event.radiusFit === radiusFitId) activeFit = null;
 });
+function exploreMap() {
+  followingSelection = false;
+  if (activeFit) {
+    ++radiusFitId;
+    activeFit = null;
+    map.stop();
+  }
+}
+for (const event of ["pointerdown", "wheel", "keydown"])
+  $("map").addEventListener(event, exploreMap, {
+    capture: true,
+    passive: true,
+  });
 map.on("click", async (e) => {
   if (busy || !mapReady) return;
   if (map.queryRenderedFeatures(e.point, { layers: ["foreign"] }).length)
@@ -616,13 +623,17 @@ map.on("click", async (e) => {
   }
 });
 $("radius").oninput = () => {
+  followingSelection = true;
   draw();
   fitRadius();
 };
 function resetPick() {
   ++pickId;
   selection = null;
-  map.setMaxZoom(defaultMaxZoom);
+  ++radiusFitId;
+  activeFit = null;
+  map.stop();
+  followingSelection = false;
   clearParcel();
   marker?.remove();
   $("actions").hidden = true;
