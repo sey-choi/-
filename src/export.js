@@ -1,14 +1,16 @@
 import proj4 from "proj4";
 import intersects from "@turf/boolean-intersects";
-import writeShape from "@mapbox/shp-write/src/write.js";
-import { zipSync, strToU8 } from "fflate";
+import dbf from "dbf";
+import { polygonFiles } from "./polygon-files.js";
+import { zip as compressZip, strToU8 } from "fflate";
 import { json, bitmap } from "./api.js";
 import { prj5179, prj3857 } from "./projection.js";
 
 const korea =
   "+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +units=m +no_defs";
-const forward = (point) => proj4("EPSG:4326", korea, point);
-const inverse = (point) => proj4(korea, "EPSG:4326", point);
+const projection = proj4("EPSG:4326", korea);
+const forward = (point) => projection.forward(point);
+const inverse = (point) => projection.inverse(point);
 function disk(center, radius) {
   const ring = Array.from({ length: 180 }, (_, i) => {
     const angle = (i * Math.PI) / 90;
@@ -48,15 +50,20 @@ async function parcels(center, radius, progress) {
     cells = [],
     selected = new Map(),
     circle = disk(center, radius);
-  for (let l = x - radius; l < x + radius; l += 200)
-    for (let b = y - radius; b < y + radius; b += 200)
-      cells.push([
-        l,
-        b,
-        Math.min(l + 200, x + radius),
-        Math.min(b + 200, y + radius),
-      ]);
+  // Dense cells are subdivided below when the WFS result reaches its limit.
+  const cellSize = 500;
+  for (let left = x - radius; left < x + radius; left += cellSize) {
+    for (let bottom = y - radius; bottom < y + radius; bottom += cellSize) {
+      const right = Math.min(left + cellSize, x + radius);
+      const top = Math.min(bottom + cellSize, y + radius);
+      const dx = Math.max(left - x, 0, x - right);
+      const dy = Math.max(bottom - y, 0, y - top);
+      if (dx * dx + dy * dy <= radius * radius)
+        cells.push([left, bottom, right, top]);
+    }
+  }
   let done = 0;
+  progress(1, "필지 경계 수집", 0, cells.length, "구역");
   async function read(box, depth = 0) {
     const data = await json("wfs", {
       service: "WFS",
@@ -98,7 +105,7 @@ async function parcels(center, radius, progress) {
   }
   await eachLimited(cells, async (box) => {
     await read(box);
-    progress("필지 경계 수집 · " + ++done + " / " + cells.length);
+    progress(1, "필지 경계 수집", ++done, cells.length, "구역");
   });
   if (!selected.size) throw Error("선택한 반경에 필지가 없습니다.");
   return [...selected.values()];
@@ -145,6 +152,7 @@ export function vectorFiles(features, layer = parcelLayer) {
   const { name, cadLayer = layer.id, fields } = layer;
   const rows = [],
     shapes = [],
+    chunks = [],
     dxf = [
       "0",
       "SECTION",
@@ -210,19 +218,25 @@ export function vectorFiles(features, layer = parcelLayer) {
         dxf.push("0", "SEQEND", "8", cadLayer);
       });
     }
+    chunks.push(dxf.join("\r\n"));
+    dxf.length = 0;
     shapes.push(rings);
   }
-  dxf.push("0", "ENDSEC", "0", "EOF", "");
+  chunks.push("0\r\nENDSEC\r\n0\r\nEOF\r\n");
   const files = {
-    ["DXF자료/" + name + ".dxf"]: strToU8(dxf.join("\r\n")),
+    ["DXF자료/" + name + ".dxf"]: strToU8(chunks.join("\r\n")),
     ["SHP자료/" + name + ".prj"]: strToU8(prj5179),
     ["SHP자료/" + name + ".cpg"]: strToU8("UTF-8"),
   };
-  writeShape(rows, "POLYGON", shapes, (error, result) => {
-    if (error) throw error;
-    for (const ext of ["shp", "shx", "dbf"])
-      files["SHP자료/" + name + "." + ext] = new Uint8Array(result[ext].buffer);
-  });
+  const columns = Object.keys(fields).map((key) => ({
+    name: key,
+    type: "C",
+    size: rows.reduce((max, row) => Math.max(max, row[key].length), 1),
+  }));
+  const parts = polygonFiles(shapes);
+  parts.dbf = new Uint8Array(dbf.structure(rows, columns).buffer);
+  for (const [ext, data] of Object.entries(parts))
+    files["SHP자료/" + name + "." + ext] = data;
   return files;
 }
 async function aerial(point, radius, progress) {
@@ -261,6 +275,7 @@ async function aerial(point, radius, progress) {
     )
       tiles.push([x, y]);
   let done = 0;
+  progress(2, "항공사진 수집", 0, tiles.length, "타일");
   await eachLimited(tiles, async ([x, y]) => {
     const img = await bitmap("satellite", { x, y, z: zoom });
     ctx.drawImage(
@@ -271,7 +286,7 @@ async function aerial(point, radius, progress) {
       256,
     );
     img.close();
-    progress("항공사진 수집 · " + ++done + " / " + tiles.length);
+    progress(2, "항공사진 수집", ++done, tiles.length, "타일");
   });
   const jpg = await new Promise((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", 0.94),
@@ -293,7 +308,7 @@ async function aerial(point, radius, progress) {
 }
 // VWorld's data API accepts WGS84 search boxes. Keep adjacent box overlaps
 // from duplicating a feature and retain the full source attributes in GeoJSON.
-async function extraFeatures(layer, circle) {
+async function extraFeatures(layer, circle, onBox) {
   const ring = circle.coordinates[0];
   const xs = ring.map((p) => p[0]),
     ys = ring.map((p) => p[1]);
@@ -308,6 +323,8 @@ async function extraFeatures(layer, circle) {
     }
   }
   const selected = new Map();
+  let done = 0;
+  onBox(0, boxes.length);
   await eachLimited(boxes, async (box) => {
     let pages = 1;
     for (let page = 1; page <= pages; page++) {
@@ -341,6 +358,7 @@ async function extraFeatures(layer, circle) {
           selected.set(id, feature);
       }
     }
+    onBox(++done, boxes.length);
   });
   return [...selected.values()];
 }
@@ -362,10 +380,17 @@ export async function makeZip(point, radius, progress) {
   const circle = selectionGeometry(point, radius);
   const report = [],
     failed = [];
-  for (const layer of extraLayers) {
-    progress(layer.name + " 조회 중");
+  for (const [i, layer] of extraLayers.entries()) {
     try {
-      const items = await extraFeatures(layer, circle);
+      const items = await extraFeatures(layer, circle, (done, total) =>
+        progress(
+          3,
+          layer.name + " 수집 (" + (i + 1) + "/" + extraLayers.length + "종)",
+          done,
+          total,
+          "구역",
+        ),
+      );
       if (items.length) {
         const vectors = vectorFiles(projectedFeatures(items), layer);
         files["추가자료/" + layer.name + ".geojson"] = strToU8(
@@ -392,6 +417,11 @@ export async function makeZip(point, radius, progress) {
     }
   }
   files["추가자료/수집결과.txt"] = strToU8(report.join("\r\n"));
-  progress("ZIP 파일 생성 중");
-  return { zip: zipSync(files, { level: 2 }), failed };
+  progress(4, "ZIP 압축 중");
+  const zip = await new Promise((resolve, reject) =>
+    compressZip(files, { level: 2 }, (err, data) =>
+      err ? reject(err) : resolve(data),
+    ),
+  );
+  return { zip, failed };
 }

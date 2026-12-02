@@ -15,11 +15,11 @@
   "type": "module",
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^5.3.1",
-    "@mapbox/shp-write": "^0.4.3",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@turf/boolean-intersects": "^7.5.1",
+    "dbf": "^0.2.0",
     "fflate": "^0.8.3",
     "maplibre-gl": "^6.20.0",
     "proj4": "^2.23.0"

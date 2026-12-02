@@ -54,6 +54,13 @@
         <small id="layerStatus">확대 시 표시</small>
       </div>
       <div class="dock">
+        <section id="exportProgress" hidden aria-label="다운로드 진행">
+          <div>
+            <strong id="progressTitle" role="status"></strong
+            ><span id="progressCount"></span>
+          </div>
+          <progress id="progressBar" aria-label="현재 단계 진행률"></progress>
+        </section>
         <div id="notice" role="status" hidden></div>
         <div
           id="results"
@@ -85,7 +92,8 @@
               inputmode="numeric"
               value="200"
               min="10"
-              max="1000"
+              max="3000"
+              title="10~3,000m"
               step="1"
               required
               aria-label="반경 미터"
@@ -124,7 +132,6 @@
           autocomplete="off"
           placeholder="브이월드에서 발급받은 키"
         />
-        <p>입력한 키는 이 PC에 저장됩니다.</p>
         <p class="repository">
           GitHub ·
           <a id="repository" href="https://github.com/sey-choi/-"

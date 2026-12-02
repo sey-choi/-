@@ -1,12 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export const request = (service, params) =>
-  invoke("vworld", {
+export async function request(service, params) {
+  const args = {
     service,
     params: Object.fromEntries(
       Object.entries(params).map(([k, v]) => [k, String(v)]),
     ),
-  });
+  };
+  try {
+    return await invoke("vworld", args);
+  } catch (error) {
+    // Bulk export spans many independent GETs; retry a transient connection failure once.
+    if (
+      !["wfs", "satellite", "data"].includes(service) ||
+      !/연결할 수 없|응답 수신 실패|HTTP (429|5\d\d)|network failed/i.test(
+        String(error),
+      )
+    )
+      throw error;
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return invoke("vworld", args);
+  }
+}
 
 function serviceError(data) {
   const text = new TextDecoder().decode(data).slice(0, 16000);
@@ -15,7 +30,9 @@ function serviceError(data) {
       "브이월드 인증키가 만료되었습니다. API 설정에서 새 키를 입력해 주세요.",
     );
   if (/INVALID_KEY|INCORRECT_KEY|인증키|SERVICE_DENIED/i.test(text))
-    return Error("브이월드 인증키와 해당 키의 서비스 사용 권한을 확인해 주세요.");
+    return Error(
+      "브이월드 인증키와 해당 키의 서비스 사용 권한을 확인해 주세요.",
+    );
   return Error(
     "브이월드가 자료를 반환하지 않았습니다. 키의 서비스 권한과 네트워크 연결을 확인해 주세요.",
   );

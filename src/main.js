@@ -43,6 +43,27 @@ const notice = (text) => {
   $("notice").textContent = text;
   $("notice").hidden = !text;
 };
+function showDownloadProgress(stage, title, done, total, unit) {
+  $("exportProgress").hidden = false;
+  $("progressTitle").textContent = stage + "/4 · " + title;
+  const bar = $("progressBar");
+  if (total) {
+    bar.max = total;
+    bar.value = done;
+    $("progressCount").textContent =
+      done +
+      "/" +
+      total +
+      " " +
+      unit +
+      " · " +
+      Math.round((100 * done) / total) +
+      "%";
+  } else {
+    bar.removeAttribute("value");
+    $("progressCount").textContent = "";
+  }
+}
 let hasKey = await invoke("settings");
 $("version").textContent = "v" + (await getVersion());
 $("repository").onclick = async (event) => {
@@ -69,19 +90,27 @@ const bounds = [
   [132.02, 38.65],
 ];
 const empty = { type: "FeatureCollection", features: [] };
+const cadastralTiles = "cad://{z}/{bbox-epsg-3857}";
 addProtocol("cad", async ({ url }, abort) => {
-  const bbox = decodeURIComponent(url.slice("cad://".length).split("?")[0]);
+  const [zoom, encodedBox] = url
+    .slice("cad://".length)
+    .split("?")[0]
+    .split("/");
+  const bbox = decodeURIComponent(encodedBox);
+  // The line styles return transparent images outside their supported map scales.
+  const pixels = Number(zoom) === 16 ? 512 : 256;
   try {
     const img = await bitmap("wms", {
       service: "WMS",
       request: "GetMap",
       version: "1.3.0",
-      layers: "lp_pa_cbnd_bubun",
-      styles: "lp_pa_cbnd_bubun",
+      layers: "lp_pa_cbnd_bonbun,lp_pa_cbnd_bubun",
+      styles: "lp_pa_cbnd_bonbun_line,lp_pa_cbnd_bubun_line",
+      exceptions: "XML",
       crs: "EPSG:3857",
       bbox,
-      width: 256,
-      height: 256,
+      width: pixels,
+      height: pixels,
       format: "image/png",
       transparent: "true",
     });
@@ -89,7 +118,18 @@ addProtocol("cad", async ({ url }, abort) => {
       img.close();
       throw new DOMException("Aborted", "AbortError");
     }
-    return { data: img };
+    if (layerError) {
+      layerError = "";
+      updateLegend();
+    }
+    const surface = new OffscreenCanvas(img.width, img.height);
+    const context = surface.getContext("2d");
+    context.drawImage(img, 0, 0);
+    img.close();
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = "#aa5748";
+    context.fillRect(0, 0, surface.width, surface.height);
+    return { data: surface.transferToImageBitmap() };
   } catch (e) {
     if (!abort.signal.aborted) {
       layerError = String(e.message || e);
@@ -133,10 +173,10 @@ const map = new LibreMap({
       },
       cad: {
         type: "raster",
-        tiles: ["cad://{bbox-epsg-3857}"],
+        tiles: [cadastralTiles],
         tileSize: 256,
-        minzoom: 15,
-        maxzoom: 19,
+        minzoom: 16,
+        maxzoom: 18,
         attribution: "국토교통부 · 브이월드",
       },
       land: {
@@ -154,13 +194,24 @@ const map = new LibreMap({
       {
         id: "sea",
         type: "background",
-        paint: { "background-color": "#cadde3" },
+        paint: { "background-color": "#d5e0ef" },
       },
       {
         id: "land",
         type: "fill",
         source: "land",
-        paint: { "fill-color": "#ecf0e9", "fill-outline-color": "#99afa9" },
+        paint: {
+          "fill-color": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            7,
+            "#deeee4",
+            10,
+            "#f5ebdf",
+          ],
+          "fill-outline-color": "#94afa7",
+        },
       },
       {
         id: "base",
@@ -168,9 +219,10 @@ const map = new LibreMap({
         source: "base",
         minzoom: 8,
         paint: {
-          "raster-saturation": -0.72,
-          "raster-contrast": -0.1,
-          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 9, 1],
+          "raster-saturation": -0.45,
+          "raster-brightness-min": 0.1,
+          "raster-contrast": -0.08,
+          "raster-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0, 9, 0.9],
         },
       },
       {
@@ -183,15 +235,9 @@ const map = new LibreMap({
         id: "cad",
         type: "raster",
         source: "cad",
-        paint: { "raster-saturation": -1 },
+        paint: { "raster-fade-duration": 0 },
         minzoom: 15,
         layout: { visibility: hasKey ? "visible" : "none" },
-      },
-      {
-        id: "area",
-        type: "fill",
-        source: "selected",
-        paint: { "fill-color": "#597d8c", "fill-opacity": 0.18 },
       },
       {
         id: "outline",
@@ -203,7 +249,7 @@ const map = new LibreMap({
         id: "foreign",
         type: "fill",
         source: "mask",
-        paint: { "fill-color": "#cadde3", "fill-antialias": false },
+        paint: { "fill-color": "#d5e0ef", "fill-antialias": false },
       },
     ],
   },
@@ -252,14 +298,15 @@ function updateLegend() {
     : map.getZoom() < 15
       ? "확대 시 표시"
       : layerError
-        ? "API 확인 필요"
-        : "표시 중";
+        ? layerError
+        : "경계선 켜짐";
   $("layerStatus").title = layerError;
 }
 $("imageryToggle").onclick = () => {
   const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
   map.setLayoutProperty("imagery", "visibility", active ? "visible" : "none");
   map.setLayoutProperty("base", "visibility", active ? "none" : "visible");
+  map.setPaintProperty("cad", "raster-brightness-min", active ? 0.42 : 0);
   map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
   $("map").classList.toggle("imagery-view", active);
   $("imageryToggle").setAttribute("aria-pressed", String(active));
@@ -474,7 +521,7 @@ $("configForm").onsubmit = async (e) => {
     $("configStatus").textContent = "";
     $("dialog").close();
     map.setLayoutProperty("cad", "visibility", "visible");
-    map.getSource("cad").setTiles(["cad://{bbox-epsg-3857}?v=" + Date.now()]);
+    map.getSource("cad").setTiles([cadastralTiles + "?v=" + Date.now()]);
     updateLegend();
     notice("API 설정을 저장했습니다.");
   } catch (e) {
@@ -495,8 +542,10 @@ $("download").onclick = async () => {
     $(id).disabled = true;
   try {
     if (!(await invoke("choose_destination", { name }))) return;
-    notice("필지 경계 수집 중");
-    const { zip, failed } = await makeZip(point, r, notice);
+    notice("");
+    showDownloadProgress(1, "필지 경계 수집");
+    const { zip, failed } = await makeZip(point, r, showDownloadProgress);
+    showDownloadProgress(4, "파일 저장 중");
     await invoke("save_zip", zip);
     notice(
       failed.length
@@ -506,6 +555,7 @@ $("download").onclick = async () => {
   } catch (e) {
     notice(e.message || String(e));
   } finally {
+    $("exportProgress").hidden = true;
     busy = false;
     for (const id of ["download", "query", "radius", "clear", "settingsTab"])
       $(id).disabled = false;
