@@ -17,7 +17,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import coast from "./korea-coast.json";
 import mask from "./korea-mask.json";
 import { addresses, reverse, bitmap } from "./api.js";
-import { makeZip, selectionGeometry } from "./export.js";
+import { makeZip, parcelAt, selectionGeometry } from "./export.js";
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -84,6 +84,8 @@ let selection,
   busy = false,
   choices = [],
   active = -1;
+let highlightedParcel = null;
+let parcelError = "";
 let mapReady = false,
   layerError = "";
 const bounds = [
@@ -296,6 +298,7 @@ const map = new LibreMap({
         data: { type: "Feature", properties: {}, geometry: mask },
         tolerance: 0,
       },
+      parcel: { type: "geojson", data: empty, tolerance: 0 },
       selected: { type: "geojson", data: empty },
     },
     layers: [
@@ -343,6 +346,13 @@ const map = new LibreMap({
         paint: { "line-color": "#405e6c", "line-width": 2 },
       },
       {
+        id: "picked-parcel",
+        type: "line",
+        source: "parcel",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: { "line-color": "#e82032", "line-width": 3.5 },
+      },
+      {
         id: "foreign",
         type: "fill",
         source: "mask",
@@ -366,10 +376,10 @@ function updateLegend() {
     ? "키 등록 필요"
     : map.getZoom() < 15
       ? "확대 시 표시"
-      : layerError
-        ? layerError
+      : layerError || parcelError
+        ? layerError || parcelError
         : "경계선 표시";
-  $("layerStatus").title = layerError;
+  $("layerStatus").title = layerError || parcelError;
 }
 $("imageryToggle").onclick = () => {
   const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
@@ -423,6 +433,7 @@ map.on("style.load", () => {
   mapReady = true;
   updateLegend();
   draw();
+  drawParcel();
 });
 map.on("resize", limitZoom);
 map.on("zoomend", updateLegend);
@@ -449,6 +460,29 @@ function draw() {
       : empty,
   );
 }
+function drawParcel() {
+  if (mapReady) map.getSource("parcel").setData(highlightedParcel ?? empty);
+}
+function clearParcel() {
+  highlightedParcel = null;
+  parcelError = "";
+  drawParcel();
+  updateLegend();
+}
+async function highlightParcel(point, id) {
+  clearParcel();
+  if (!hasKey) return;
+  try {
+    const parcel = await parcelAt(point);
+    if (id !== pickId) return;
+    highlightedParcel = parcel;
+    drawParcel();
+  } catch (e) {
+    if (id !== pickId) return;
+    parcelError = "선택 필지 조회 실패";
+    updateLegend();
+  }
+}
 function closeResults() {
   choices = [];
   active = -1;
@@ -464,6 +498,7 @@ function choose(item) {
   closeResults();
   notice("");
   selection = item;
+  highlightParcel(item.point, pickId);
   $("query").value = item.label;
   $("clear").hidden = false;
   $("actions").hidden = false;
@@ -525,6 +560,7 @@ $("radius").oninput = draw;
 function resetPick() {
   ++pickId;
   selection = null;
+  clearParcel();
   marker?.remove();
   $("actions").hidden = true;
   draw();

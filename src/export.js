@@ -45,6 +45,45 @@ async function eachLimited(items, fn) {
   const error = results.find((r) => r.status === "rejected");
   if (error) throw error.reason;
 }
+async function parcelBox(box, maxFeatures) {
+  const data = await json("wfs", {
+    service: "WFS",
+    request: "GetFeature",
+    version: "2.0.0",
+    typeName: "lp_pa_cbnd_bubun",
+    outputFormat: "application/json",
+    srsName: "EPSG:5179",
+    bbox: box.join(","),
+    maxFeatures,
+  });
+  if (!Array.isArray(data.features))
+    throw Error("필지 데이터를 읽을 수 없습니다.");
+  return data;
+}
+export async function parcelAt(point) {
+  const [x, y] = forward(point);
+  const { features } = await parcelBox(
+    [x - 0.1, y - 0.1, x + 0.1, y + 0.1],
+    1000,
+  );
+  const hit = features.find(
+    ({ geometry }) =>
+      ["Polygon", "MultiPolygon"].includes(geometry?.type) &&
+      intersects(geometry, { type: "Point", coordinates: [x, y] }),
+  );
+  if (!hit) return null;
+  const { type, coordinates } = hit.geometry;
+  const polygon = (rings) => rings.map((ring) => ring.map(inverse));
+  return {
+    type: "Feature",
+    properties: {},
+    geometry: {
+      type,
+      coordinates:
+        type === "Polygon" ? polygon(coordinates) : coordinates.map(polygon),
+    },
+  };
+}
 async function parcels(center, radius, progress) {
   const [x, y] = center,
     cells = [],
@@ -65,18 +104,7 @@ async function parcels(center, radius, progress) {
   let done = 0;
   progress(1, "필지 경계 수집", 0, cells.length, "구역");
   async function read(box, depth = 0) {
-    const data = await json("wfs", {
-      service: "WFS",
-      request: "GetFeature",
-      version: "2.0.0",
-      typeName: "lp_pa_cbnd_bubun",
-      outputFormat: "application/json",
-      srsName: "EPSG:5179",
-      bbox: box.join(","),
-      maxFeatures: 1000,
-    });
-    if (!Array.isArray(data.features))
-      throw Error("필지 데이터를 읽을 수 없습니다.");
+    const data = await parcelBox(box, 1000);
     if (
       data.features.length >= 1000 ||
       Number(data.totalFeatures) > data.features.length
