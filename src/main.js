@@ -15,11 +15,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { provinceAt, provinceCollection } from "./province.js";
-import coast from "./korea-coast.json";
-import mask from "./korea-mask.json";
+import { provinceAt } from "./province.js";
+import {
+  mapStyle,
+  setImageryMode,
+  empty,
+  cadastralTiles,
+} from "./map-style.js";
 import { addresses, reverse, bitmap } from "./api.js";
-import { makeZip, parcelAt, selectionGeometry } from "./export.js";
+import { parcelAt, selectionGeometry } from "./parcels.js";
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
@@ -94,8 +98,6 @@ const bounds = [
   [124.45, 32.95],
   [132.02, 38.65],
 ];
-const empty = { type: "FeatureCollection", features: [] };
-const cadastralTiles = "cad://{z}/{bbox-epsg-3857}";
 addProtocol("cad", async ({ url }, abort) => {
   const [zoom, encodedBox] = url
     .slice("cad://".length)
@@ -143,167 +145,6 @@ addProtocol("cad", async ({ url }, abort) => {
     throw e;
   }
 });
-// Draw only geographic shapes. Names, transit stops and POIs live in separate
-// vector layers and are intentionally absent from the basemap style.
-const baseLayers = [
-  {
-    id: "neighborhoods",
-    type: "fill",
-    "source-layer": "landuse",
-    minzoom: 8,
-    filter: [
-      "in",
-      "class",
-      "residential",
-      "commercial",
-      "retail",
-      "industrial",
-    ],
-    paint: {
-      "fill-color": [
-        "match",
-        ["get", "class"],
-        "residential",
-        "#ffe5cf",
-        "commercial",
-        "#ffe0df",
-        "retail",
-        "#ffe0df",
-        "#f2e6f9",
-      ],
-    },
-  },
-  {
-    id: "greenery",
-    type: "fill",
-    "source-layer": "landcover",
-    minzoom: 7,
-    filter: ["in", "class", "wood", "grass", "farmland"],
-    paint: {
-      "fill-opacity": ["interpolate", ["linear"], ["zoom"], 7, 0, 9, 1],
-      "fill-color": [
-        "match",
-        ["get", "class"],
-        "farmland",
-        "#faefbd",
-        "grass",
-        "#dbf2c5",
-        "#bde8ce",
-      ],
-    },
-  },
-  {
-    id: "parks",
-    type: "fill",
-    "source-layer": "park",
-    minzoom: 10,
-    paint: { "fill-color": "#c2efce" },
-  },
-  {
-    id: "water",
-    type: "fill",
-    "source-layer": "water",
-    minzoom: 8,
-    paint: { "fill-color": "#bde1f5" },
-  },
-  {
-    id: "rivers",
-    type: "line",
-    "source-layer": "waterway",
-    minzoom: 10,
-    paint: {
-      "line-color": "#a7d6f0",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 17, 3],
-    },
-  },
-  {
-    id: "buildings",
-    type: "fill",
-    "source-layer": "building",
-    minzoom: 14,
-    paint: { "fill-color": "#e3d5f4", "fill-outline-color": "#cdb8e2" },
-  },
-  {
-    id: "roads",
-    type: "line",
-    "source-layer": "transportation",
-    minzoom: 10,
-    filter: [
-      "in",
-      "class",
-      "motorway",
-      "trunk",
-      "primary",
-      "secondary",
-      "tertiary",
-      "minor",
-      "service",
-    ],
-    layout: { "line-cap": "round", "line-join": "round" },
-    paint: {
-      "line-color": "#fffdf5",
-      "line-width": [
-        "interpolate",
-        ["exponential", 1.6],
-        ["zoom"],
-        10,
-        0.7,
-        15,
-        2.5,
-        19,
-        14,
-      ],
-    },
-  },
-].map((layer) => ({ ...layer, source: "base" }));
-const seaColor = [
-  "interpolate",
-  ["linear"],
-  ["zoom"],
-  6,
-  "#dbeff3",
-  10,
-  "#bde1f5",
-];
-const overviewFade = ["interpolate", ["linear"], ["zoom"], 7, 1, 9, 0];
-const provinceLayers = [
-  {
-    id: "province-colors",
-    type: "fill",
-    paint: {
-      "fill-color": [
-        "match",
-        ["get", "name"],
-        ["경기도", "전남광주통합특별시"],
-        "#bfe2d4",
-        ["강원특별자치도", "전북특별자치도"],
-        "#dae7bd",
-        ["충청남도", "경상북도"],
-        "#f5dcbb",
-        ["충청북도", "부산광역시"],
-        "#ddd5eb",
-        ["경상남도", "서울특별시"],
-        "#efc7bd",
-        ["대구광역시", "세종특별자치시", "제주특별자치도"],
-        "#b9dbd6",
-        ["인천광역시", "울산광역시", "대전광역시"],
-        "#e6d4bb",
-        "#d5e5d0",
-      ],
-      "fill-opacity": overviewFade,
-    },
-  },
-  {
-    id: "province-borders",
-    type: "line",
-    layout: { "line-join": "round" },
-    paint: {
-      "line-color": "#fffdf6",
-      "line-opacity": overviewFade,
-      "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.7, 8, 1.45],
-    },
-  },
-].map((layer) => ({ ...layer, source: "provinces", maxzoom: 9 }));
 const overviewPadding = { left: 25, right: 25, top: 76, bottom: 32 };
 const map = new LibreMap({
   container: "map",
@@ -318,120 +159,7 @@ const map = new LibreMap({
   dragRotate: false,
   doubleClickZoom: false,
   maxPitch: 0,
-  style: {
-    version: 8,
-    sources: {
-      base: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
-      imagery: {
-        type: "raster",
-        tiles: [
-          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        ],
-        tileSize: 256,
-        maxzoom: 19,
-        attribution:
-          "Imagery © Esri, Vantor, Earthstar Geographics, and the GIS User Community",
-      },
-      cad: {
-        type: "raster",
-        tiles: [cadastralTiles],
-        tileSize: 256,
-        minzoom: 16,
-        maxzoom: 18,
-        attribution: "국토교통부 · 브이월드",
-      },
-      provinces: { type: "geojson", data: provinceCollection, maxzoom: 8 },
-      land: {
-        type: "geojson",
-        data: { type: "Feature", properties: {}, geometry: coast },
-      },
-      mask: {
-        type: "geojson",
-        data: { type: "Feature", properties: {}, geometry: mask },
-        tolerance: 0,
-      },
-      parcel: { type: "geojson", data: empty, tolerance: 0 },
-      selected: { type: "geojson", data: empty },
-    },
-    layers: [
-      {
-        id: "sea",
-        type: "background",
-        paint: { "background-color": seaColor },
-      },
-      {
-        id: "overview-shore",
-        type: "line",
-        source: "land",
-        maxzoom: 8,
-        layout: { "line-join": "round" },
-        paint: {
-          "line-color": "#9fc8c9",
-          "line-width": 3,
-          "line-opacity": ["interpolate", ["linear"], ["zoom"], 6, 0.7, 8, 0],
-        },
-      },
-      {
-        id: "land",
-        type: "fill",
-        source: "land",
-        paint: {
-          "fill-color": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            7,
-            "#dcf4d2",
-            10,
-            "#fff1da",
-          ],
-          "fill-outline-color": "#8bbdac",
-        },
-      },
-      ...provinceLayers,
-      ...baseLayers,
-      {
-        id: "imagery",
-        source: "imagery",
-        type: "raster",
-        layout: { visibility: "none" },
-      },
-      {
-        id: "cad",
-        type: "raster",
-        source: "cad",
-        paint: { "raster-fade-duration": 0 },
-        minzoom: 15,
-        layout: { visibility: hasKey ? "visible" : "none" },
-      },
-      {
-        id: "outline",
-        type: "line",
-        source: "selected",
-        paint: { "line-color": "#405e6c", "line-width": 2 },
-      },
-      {
-        id: "picked-parcel-casing",
-        type: "line",
-        source: "parcel",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#ffffff", "line-width": 6 },
-      },
-      {
-        id: "picked-parcel",
-        type: "line",
-        source: "parcel",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#000000", "line-width": 3.5 },
-      },
-      {
-        id: "foreign",
-        type: "fill",
-        source: "mask",
-        paint: { "fill-color": seaColor, "fill-antialias": false },
-      },
-    ],
-  },
+  style: mapStyle(hasKey),
 });
 map.touchZoomRotate.disableRotation();
 map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
@@ -455,25 +183,7 @@ function updateLegend() {
 }
 $("imageryToggle").onclick = () => {
   const active = $("imageryToggle").getAttribute("aria-pressed") !== "true";
-  map.setLayoutProperty("imagery", "visibility", active ? "visible" : "none");
-  for (const { id } of [
-    ...baseLayers,
-    ...provinceLayers,
-    { id: "overview-shore" },
-  ])
-    map.setLayoutProperty(id, "visibility", active ? "none" : "visible");
-  map.setPaintProperty("cad", "raster-brightness-min", active ? 1 : 0);
-  map.setPaintProperty(
-    "picked-parcel",
-    "line-color",
-    active ? "#ffffff" : "#000000",
-  );
-  map.setPaintProperty(
-    "picked-parcel-casing",
-    "line-color",
-    active ? "#000000" : "#ffffff",
-  );
-  map.setPaintProperty("outline", "line-color", active ? "#ffffff" : "#405e6c");
+  setImageryMode(map, active);
   $("imageryToggle").setAttribute("aria-pressed", String(active));
 };
 let startupCameraAvailable = true;
@@ -780,9 +490,8 @@ $("query").onkeydown = (e) => {
   }
   if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
   e.preventDefault();
-  active =
-    (active + (e.key === "ArrowDown" ? 1 : -1) + choices.length) %
-    choices.length;
+  if (e.key === "ArrowDown") active = (active + 1) % choices.length;
+  else active = (Math.max(0, active) - 1 + choices.length) % choices.length;
   [...$("results").children].forEach((el, i) => {
     el.classList.toggle("selected", i === active);
     el.setAttribute("aria-selected", String(i === active));
@@ -849,6 +558,11 @@ for (const [id, folder] of [
     }
   };
 }
+function setBusy(value) {
+  busy = value;
+  for (const id of ["download", "query", "radius", "clear", "settingsTab"])
+    $(id).disabled = value;
+}
 $("download").onclick = async () => {
   if (!selection || busy) return;
   if (!$("radius").reportValidity() || !Number.isFinite(radius())) return;
@@ -858,13 +572,12 @@ $("download").onclick = async () => {
     timeZone: "Asia/Seoul",
   }).format(new Date());
   const name = date + "_" + label.replace(/[<>:"/\\|?*]/g, "_") + ".zip";
-  busy = true;
-  for (const id of ["download", "query", "radius", "clear", "settingsTab"])
-    $(id).disabled = true;
+  setBusy(true);
   try {
     if (!(await invoke("choose_destination", { name }))) return;
     notice("");
     showDownloadProgress(1, "필지 경계 수집");
+    const { makeZip } = await import("./export.js");
     const { zip, failed } = await makeZip(point, r, showDownloadProgress);
     showDownloadProgress(4, "파일 저장 중");
     await invoke("save_zip", zip);
@@ -878,9 +591,7 @@ $("download").onclick = async () => {
     notice(e.message || String(e));
   } finally {
     $("exportProgress").hidden = true;
-    busy = false;
-    for (const id of ["download", "query", "radius", "clear", "settingsTab"])
-      $(id).disabled = false;
+    setBusy(false);
   }
 };
 if (!hasKey)
@@ -888,9 +599,13 @@ if (!hasKey)
 async function update() {
   try {
     const next = await check({ timeout: 6000 });
-    if (next && !busy) {
+    if (!next || busy) return;
+    setBusy(true);
+    try {
       await next.downloadAndInstall();
-      if (!busy) await relaunch();
+      await relaunch();
+    } finally {
+      setBusy(false);
     }
   } catch {
     /* An unpublished release or offline startup does not interrupt map use. */

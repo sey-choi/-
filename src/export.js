@@ -5,29 +5,9 @@ import { polygonFiles } from "./polygon-files.js";
 import { zip as compressZip, strToU8 } from "fflate";
 import { json, bitmap } from "./api.js";
 import { createDrawing } from "./drawing.js";
-import { prj5179 } from "./projection.js";
+import { disk, selectionGeometry, parcelBox } from "./parcels.js";
+import { korea, forward, prj5179 } from "./projection.js";
 
-const korea =
-  "+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 +ellps=GRS80 +units=m +no_defs";
-const projection = proj4("EPSG:4326", korea);
-const forward = (point) => projection.forward(point);
-const inverse = (point) => projection.inverse(point);
-function disk(center, radius) {
-  const ring = Array.from({ length: 180 }, (_, i) => {
-    const angle = (i * Math.PI) / 90;
-    return [
-      center[0] + radius * Math.cos(angle),
-      center[1] + radius * Math.sin(angle),
-    ];
-  });
-  return { type: "Polygon", coordinates: [[...ring, ring[0]]] };
-}
-export function selectionGeometry(point, radius) {
-  return {
-    type: "Polygon",
-    coordinates: [disk(forward(point), radius).coordinates[0].map(inverse)],
-  };
-}
 async function eachLimited(items, fn) {
   let cursor = 0,
     failed = false;
@@ -45,45 +25,6 @@ async function eachLimited(items, fn) {
   const results = await Promise.allSettled(Array.from({ length: 3 }, worker));
   const error = results.find((r) => r.status === "rejected");
   if (error) throw error.reason;
-}
-async function parcelBox(box, maxFeatures) {
-  const data = await json("wfs", {
-    service: "WFS",
-    request: "GetFeature",
-    version: "2.0.0",
-    typeName: "lp_pa_cbnd_bubun",
-    outputFormat: "application/json",
-    srsName: "EPSG:5179",
-    bbox: box.join(","),
-    maxFeatures,
-  });
-  if (!Array.isArray(data.features))
-    throw Error("필지 데이터를 읽을 수 없습니다.");
-  return data;
-}
-export async function parcelAt(point) {
-  const [x, y] = forward(point);
-  const { features } = await parcelBox(
-    [x - 0.1, y - 0.1, x + 0.1, y + 0.1],
-    1000,
-  );
-  const hit = features.find(
-    ({ geometry }) =>
-      ["Polygon", "MultiPolygon"].includes(geometry?.type) &&
-      intersects(geometry, { type: "Point", coordinates: [x, y] }),
-  );
-  if (!hit) return null;
-  const { type, coordinates } = hit.geometry;
-  const polygon = (rings) => rings.map((ring) => ring.map(inverse));
-  return {
-    type: "Feature",
-    properties: {},
-    geometry: {
-      type,
-      coordinates:
-        type === "Polygon" ? polygon(coordinates) : coordinates.map(polygon),
-    },
-  };
 }
 async function parcels(center, radius, progress) {
   const [x, y] = center,
