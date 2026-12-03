@@ -1679,7 +1679,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-PARCEL
+연속지적도(PARCEL)
  70
 0
  62
@@ -1703,7 +1703,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LT_C_BLDGINFO
+건물통합정보(LT_C_BLDGINFO)
  70
 0
  62
@@ -1727,7 +1727,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LT_C_UQ111
+도시지역(LT_C_UQ111)
  70
 0
  62
@@ -1751,7 +1751,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LT_C_UQ112
+관리지역(LT_C_UQ112)
  70
 0
  62
@@ -1775,7 +1775,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LT_C_UQ113
+농림지역(LT_C_UQ113)
  70
 0
  62
@@ -1799,7 +1799,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-LT_C_UQ114
+자연환경보전지역(LT_C_UQ114)
  70
 0
  62
@@ -1823,7 +1823,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-RADIUS
+검색반경(RADIUS)
  70
 0
  62
@@ -1847,7 +1847,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-ADDRESS
+주소(ADDRESS)
  70
 0
  62
@@ -1871,7 +1871,7 @@ AcDbSymbolTableRecord
 100
 AcDbLayerTableRecord
   2
-AERIAL
+항공사진(AERIAL)
  70
 0
  62
@@ -2343,7 +2343,7 @@ IMAGE
 100
 AcDbEntity
   8
-AERIAL
+항공사진(AERIAL)
 100
 AcDbRasterImage
  90
@@ -2407,7 +2407,7 @@ CIRCLE
 100
 AcDbEntity
   8
-RADIUS
+검색반경(RADIUS)
 100
 AcDbCircle
  10

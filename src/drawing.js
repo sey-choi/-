@@ -22,7 +22,7 @@ export function createDrawing() {
     ];
   }
   return {
-    polygons(features, layer) {
+    polygons(features, layer, includeAddresses = false) {
       const lines = [],
         text = [];
       // Encode batches to avoid retaining an entire large drawing as JS strings.
@@ -50,7 +50,7 @@ export function createDrawing() {
               lines.push(10, ring[i][0], 20, ring[i][1]);
             if (lines.length > 32000) flush(lines, outlines);
           }
-          if (layer !== "PARCEL") continue;
+          if (!includeAddresses) continue;
           const name = parcelAddress(properties);
           if (!name) continue;
           let anchor = polylabel(polygon, 0.25);
@@ -67,7 +67,7 @@ export function createDrawing() {
             (anchor.distance * 1.5) / (name.length + 1),
           );
           text.push(
-            ...entity("TEXT", "ADDRESS"),
+            ...entity("TEXT", "주소(ADDRESS)"),
             100,
             "AcDbText",
             10,

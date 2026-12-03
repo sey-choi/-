@@ -88,8 +88,8 @@ function dbfString(value) {
   return String.fromCharCode(...bytes.subarray(0, written));
 }
 const parcelLayer = {
-  name: "지적도",
-  cadLayer: "PARCEL",
+  name: "연속지적도",
+  id: "PARCEL",
   fields: { PNU: "pnu", JIBUN: "jibun", ADDR: "addr" },
 };
 const zoningFields = {
@@ -118,8 +118,12 @@ const extraLayers = [
     }),
   ),
 ];
+function layerName({ name, id }) {
+  return `${name}(${id})`;
+}
 export function vectorFiles(features, layer = parcelLayer) {
-  const { name, fields } = layer;
+  const name = layerName(layer);
+  const { fields } = layer;
   const rows = [],
     shapes = [];
   for (const { properties: p = {}, geometry: g } of features) {
@@ -352,7 +356,7 @@ export async function makeZip(point, radius, progress) {
   const features = await parcels(forward(point), radius, progress);
   const files = vectorFiles(features);
   const drawing = createDrawing();
-  drawing.polygons(features, parcelLayer.cadLayer);
+  drawing.polygons(features, layerName(parcelLayer), true);
   const photo = await aerial(point, radius, progress);
   Object.assign(files, photo.files);
   const circle = selectionGeometry(point, radius);
@@ -375,7 +379,7 @@ export async function makeZip(point, radius, progress) {
         files["추가자료/" + layer.name + ".geojson"] = strToU8(
           JSON.stringify({ type: "FeatureCollection", features: items }),
         );
-        drawing.polygons(projected, layer.id);
+        drawing.polygons(projected, layerName(layer));
         Object.assign(files, vectors);
       }
       report.push(
