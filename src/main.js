@@ -511,15 +511,63 @@ document.addEventListener("pointerdown", (e) => {
     closeResults();
   }
 });
+const guideMenuTitle = $("guideTitle").textContent;
+const guideButtons = [...$("guideMenu").querySelectorAll("button")];
+const guideSteps = guideButtons.map(button => $(button.getAttribute("aria-controls")));
+let guideIndex = -1;
+
+function showGuideStep(index) {
+  $("guideBody").dataset.direction = index < guideIndex ? "back" : "forward";
+  guideIndex = index;
+  const inStep = index >= 0;
+  $("guideTitle").textContent = inStep
+    ? guideButtons[index].querySelector(".step-label").textContent
+    : guideMenuTitle;
+  $("guideMenu").hidden = inStep;
+  $("guideFooter").hidden = !inStep;
+  guideSteps.forEach((step, i) => { step.hidden = i !== index; });
+  $("guide").style.setProperty("--guide-progress", (index + 1) / guideSteps.length);
+  $("guideBody").scrollTop = 0;
+  if (inStep) {
+    $("guidePosition").textContent = `${index + 1} / ${guideSteps.length}`;
+    $("guideBack").textContent = index === 0 ? "목록" : "이전";
+    $("guideNext").textContent = index === guideSteps.length - 1 ? "완료" : "다음";
+    $("guideTitle").focus({ preventScroll: true });
+  } else if ($("guide").open) {
+    guideButtons[0].focus();
+  }
+}
+guideButtons.forEach((button, i) => { button.onclick = () => showGuideStep(i); });
+$("guideBack").onclick = () => showGuideStep(guideIndex - 1);
+$("guideNext").onclick = () => {
+  if (guideIndex === guideSteps.length - 1) $("guide").close();
+  else showGuideStep(guideIndex + 1);
+};
+$("guideTab").onclick = () => {
+  $("guideLinkStatus").textContent = "";
+  showGuideStep(-1);
+  $("guide").showModal();
+};
+$("vworldLink").onclick = async (event) => {
+  event.preventDefault();
+  $("guideLinkStatus").textContent = "";
+  try {
+    await invoke("open_vworld_application");
+  } catch {
+    $("guideLinkStatus").textContent = "브라우저를 열 수 없습니다. 링크를 복사해 브라우저에 붙여넣으세요.";
+  }
+};
 $("settingsTab").onclick = () => {
   $("key").placeholder = hasKey ? "••••••••  저장된 키" : "발급받은 키 입력";
   $("dialog").show();
+  $("guideTab").disabled = true;
   document.querySelector("main").inert = true;
   $("key").focus();
   $("settingsTab").classList.add("active");
 };
 $("close").onclick = () => $("dialog").close();
 $("dialog").onclose = () => {
+  $("guideTab").disabled = false;
   $("settingsTab").classList.remove("active");
   document.querySelector("main").inert = false;
   $("settingsTab").focus();

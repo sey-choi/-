@@ -49,6 +49,10 @@ fn open_repository() -> Result<(), String> {
     open::that(REPOSITORY).map_err(|err| err.to_string())
 }
 #[tauri::command]
+fn open_vworld_application() -> Result<(), String> {
+    open::that("https://www.vworld.kr/mypo/mypo_apiKey_i001.do").map_err(|err| err.to_string())
+}
+#[tauri::command]
 fn configure(app: tauri::AppHandle, state: State<Runtime>, key: String) -> Result<(), String> {
     let mut current = state.config.lock().unwrap();
     let key = key.trim();
@@ -206,6 +210,7 @@ fn main() {
             settings,
             configure,
             open_repository,
+            open_vworld_application,
             vworld,
             choose_destination,
             save_zip,

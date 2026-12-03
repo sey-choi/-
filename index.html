@@ -12,6 +12,7 @@
         다운로더</strong
       >
       <button id="settingsTab" aria-haspopup="dialog">API 설정</button>
+      <button id="guideTab" aria-haspopup="dialog" aria-controls="guide">사용방법</button>
       <span class="meta" data-tauri-drag-region>제작자 sey-choi</span>
       <span class="meta" id="version" data-tauri-drag-region></span>
       <div class="window-controls">
@@ -69,12 +70,9 @@
             /><button id="clear" aria-label="검색 지우기" hidden>×</button>
           </div>
         </section>
-        <div
-          id="results"
-          role="listbox"
-          aria-label="주소 검색 결과"
-          hidden
-        ></div>
+        <div class="results-panel">
+          <div id="results" role="listbox" aria-label="주소 검색 결과" hidden></div>
+        </div>
         <div id="actions" hidden>
           <label class="radius-control" for="radius"
             ><span>반경</span>
@@ -145,6 +143,76 @@
         <div id="configStatus" role="status"></div>
         <button class="primary" id="saveConfig">설정 저장</button>
       </form>
+    </dialog>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <header>
+        <h2 id="guideTitle" tabindex="-1">사용방법</h2>
+        <form method="dialog"><button autofocus aria-label="사용방법 닫기">닫기</button></form>
+      </header>
+      <div class="guide-track" aria-hidden="true"><span></span></div>
+      <div class="guide-body" id="guideBody">
+        <nav id="guideMenu" aria-label="사용방법 단계">
+          <button type="button" aria-controls="guideStep1"><span class="step-number">1</span><span class="step-label">인증키 신청 열기</span></button>
+          <button type="button" aria-controls="guideStep2"><span class="step-number">2</span><span class="step-label">신청 항목 선택하기</span></button>
+          <button type="button" aria-controls="guideStep3"><span class="step-number">3</span><span class="step-label">앱에 인증키 등록하기</span></button>
+          <button type="button" aria-controls="guideStep4"><span class="step-number">4</span><span class="step-label">주소 검색하기</span></button>
+          <button type="button" aria-controls="guideStep5"><span class="step-number">5</span><span class="step-label">ZIP 내려받기</span></button>
+        </nav>
+        <section id="guideStep1" hidden>
+          <figure>
+            <figcaption>
+              <p>로그인 후 <a id="vworldLink" href="https://www.vworld.kr/mypo/mypo_apiKey_i001.do">브이월드 인증키 신청 ↗</a>을 여세요.</p>
+              <p id="guideLinkStatus" role="status"></p>
+            </figcaption>
+            <img src="/guide/issue.png" alt="브이월드 인증키 발급 행 오른쪽의 발급 바로가기 버튼">
+          </figure>
+        </section>
+        <section id="guideStep2" hidden>
+          <figure>
+            <figcaption>
+              <p>서비스명 <b>지적도 다운로더</b> · 분류 <b>국토관리</b> · 유형 <b>기타(QGIS, ArcGIS 등)</b><br>서비스URL은 비워 두세요.</p>
+              <p><b>활용API</b>에서 WMS/WFS, WMTS/TMS, 2D데이터, 지오코더, 검색을 선택하세요.</p>
+              <p>서비스설명과 사용기관을 입력하고 약관 동의 후 <b>발급</b>을 누르세요.</p>
+            </figcaption>
+            <img src="/guide/application.png" alt="국토관리와 기타를 선택한 신청서. 서비스URL은 비활성화되어 있고 활용API 다섯 개가 선택되어 있습니다.">
+          </figure>
+        </section>
+        <section id="guideStep3" hidden>
+          <figure>
+            <figcaption>
+              <p><b>인증키관리</b>에서 키를 복사해 앱의 <b>API 설정</b>에 붙여넣고 저장하세요.</p>
+            </figcaption>
+            <img src="/guide/settings.png" alt="브이월드 API 설정 창의 키 입력란과 설정 저장 버튼">
+          </figure>
+        </section>
+        <section id="guideStep4" hidden>
+          <figure>
+            <figcaption>
+              <p>도로명이나 지번을 입력하고 검색 결과에서 주소를 선택하세요.</p>
+            </figcaption>
+            <img src="/guide/search.png" alt="세종대로 110 검색 결과에 표시된 도로명주소와 지번 태평로1가 31">
+          </figure>
+        </section>
+        <section id="guideStep5" hidden>
+          <figure>
+            <figcaption>
+              <p>반경(기본 200m, 범위 10~3,000m)을 정하고 <b>ZIP 다운로드</b>에서 저장 위치를 선택하세요.</p>
+            </figcaption>
+            <img src="/guide/download.png" alt="서울시청 주변의 선택 필지와 반경 200m 원, ZIP 다운로드 버튼">
+          </figure>
+          <figure>
+            <figcaption>
+              <p>저장 후 <b>ZIP 열기</b>로 확인하세요.</p>
+            </figcaption>
+            <img src="/guide/complete.png" alt="저장 완료 메시지 아래의 ZIP 열기와 저장 폴더 열기 버튼">
+          </figure>
+        </section>
+      </div>
+      <footer class="guide-footer" id="guideFooter" hidden>
+        <button id="guideBack">이전</button>
+        <span id="guidePosition"></span>
+        <button id="guideNext">다음</button>
+      </footer>
     </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
