@@ -186,11 +186,59 @@ fn open_saved(state: State<Runtime>, folder: bool) -> Result<(), String> {
     };
     open::that(target).map_err(|e| format!("열 수 없습니다. {e}"))
 }
+#[tauri::command]
+async fn apply_portable_update(
+    webview: tauri::Webview,
+    rid: tauri::ResourceId,
+) -> Result<(), String> {
+    let update = webview
+        .resources_table()
+        .get::<tauri_plugin_updater::Update>(rid)
+        .map_err(|e| e.to_string())?;
+    let mut update = (*update).clone();
+    update.timeout = Some(Duration::from_secs(120));
+    let bytes = update
+        .download(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    replace_and_restart(&exe, &bytes).map_err(|e| e.to_string())?;
+    webview.app_handle().exit(0);
+    Ok(())
+}
+
+fn replace_and_restart(exe: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    let folder = exe.parent().ok_or(ErrorKind::InvalidInput)?;
+    // Stage on the same volume before touching the running executable.
+    let mut staged = tempfile::NamedTempFile::new_in(folder)?;
+    staged.write_all(bytes)?;
+    staged.as_file().sync_all()?;
+    let staged = staged.into_temp_path();
+    let previous = exe.with_extension("exe.previous");
+    // A running previous copy keeps this file locked and blocks a competing update.
+    match fs::remove_file(&previous) {
+        Ok(()) => (),
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        Err(e) => return Err(e),
+    }
+    fs::rename(exe, &previous)?;
+    if let Err(e) = staged.persist_noclobber(exe) {
+        fs::rename(&previous, exe)?;
+        return Err(e.error);
+    }
+    if let Err(e) = std::process::Command::new(exe).current_dir(folder).spawn() {
+        fs::remove_file(exe)?;
+        fs::rename(&previous, exe)?;
+        return Err(e);
+    }
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let cfg = fs::read(config_path(app.handle()))
                 .ok()
@@ -207,6 +255,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            apply_portable_update,
             settings,
             configure,
             open_repository,

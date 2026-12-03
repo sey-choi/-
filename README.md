@@ -8,7 +8,7 @@
 
 ## 처음 사용하기
 
-1. **앱을 실행합니다.** Windows 설치 파일을 받았다면 `지적도 다운로더_0.1.0_x64-setup.exe`를 실행합니다. 소스에서 시작하려면 아래의 **로컬 실행과 빌드** 절을 따르세요.
+1. **앱을 실행합니다.** 바로 실행 ZIP을 쓰기 가능한 폴더에 모두 풀고 안의 EXE를 실행합니다. 소스에서 시작하려면 아래의 **로컬 실행과 빌드** 절을 따르세요.
 2. **브이월드 키를 등록합니다.** 브이월드에서 발급받은 키를 앱 상단의 **API 설정**에 입력하고 저장합니다. 새 키를 신청할 때 서비스유형은 **기타(QGIS, ArcGIS 등)**를 선택하고 비활성화된 서비스URL은 비워 둡니다. 상단 **사용방법**에서 신청서 선택 항목과 다운로드 과정을 화면으로 확인할 수 있습니다. 주소 검색·역지오코딩, 연속지적도 WMS/WFS, 항공영상 WMTS를 사용하며, 건물과 용도지역 조회에는 2D 데이터 API가 필요합니다. [브이월드](https://www.vworld.kr/)
 3. **위치를 선택합니다.** 상단 검색창에 `세종대로 110` 또는 `태평로1가 31`처럼 입력하고 결과를 선택합니다. 지도에서 원하는 지점을 직접 클릭해도 됩니다. 선택한 필지는 검은 외곽선을 두른 흰 선으로 표시됩니다.
 4. **반경을 입력하고 저장합니다.** 기본 반경은 **200m**입니다. **ZIP 다운로드**를 누른 뒤 저장 위치와 이름을 정합니다. 수집과 압축이 끝나면 **ZIP 열기** 또는 **저장 폴더 열기**를 선택할 수 있습니다.
@@ -54,12 +54,9 @@ npm run tauri dev
 | --- | --- | --- |
 | 프런트엔드 빌드 | `npm run build` | `dist/` |
 | 로컬 실행 파일 빌드 | `npm run tauri build -- --no-bundle` | `src-tauri/target/release/cadastral-downloader.exe` |
-| Windows 설치 파일 및 업데이트 서명 생성 | `npm run tauri build` | `src-tauri/target/release/bundle/nsis/` |
-
-설치 파일을 배포용으로 빌드할 때는 `TAURI_SIGNING_PRIVATE_KEY`에 앱의 업데이트 공개 키와 짝을 이루는 개인 키 경로 또는 내용을 지정합니다. 암호가 있는 키는 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`도 설정합니다. 사용자의 브이월드 키는 별도로 `%APPDATA%\kr.seychoi.cadastral\vworld.json`에 저장됩니다.
 
 ## 배포와 자동 업데이트
 
-현재 개발 버전은 **0.1.0**입니다. 앱은 시작할 때 GitHub Releases의 `latest.json`을 조회하고, 더 높은 버전이 있으면 서명을 검증한 뒤 설치합니다. 같은 0.1.0으로 다시 빌드한 파일은 직접 실행하거나 설치해야 합니다.
+앱을 시작할 때 GitHub Releases의 `portable.json`을 확인합니다. 더 높은 버전이 있으면 버전과 파일 서명을 검증하고 실행 중인 EXE를 같은 폴더에서 교체한 뒤 다시 엽니다. 인터넷에 연결되지 않아도 현재 버전을 사용할 수 있습니다. 브이월드 키는 별도로 `%APPDATA%\kr.seychoi.cadastral\vworld.json`에 저장됩니다.
 
-새 버전을 배포할 때는 앱 버전을 올리고 일치하는 `v<버전>` 태그를 푸시합니다. GitHub Actions가 Windows 설치 파일, 서명, 업데이트 메타데이터를 생성합니다. 배포용 서명 키는 저장소의 Actions 시크릿으로 설정합니다. [릴리스 워크플로](.github/workflows/release.yml) · [GitHub Releases](https://github.com/sey-choi/-/releases)
+앱 버전을 올리고 일치하는 `v<버전>` 태그를 푸시하면 GitHub Actions가 Windows x64 바로 실행 ZIP, 업데이트용 EXE와 서명 메타데이터를 배포합니다. 서명에는 앱에 등록한 공개 키와 짝을 이루는 `TAURI_SIGNING_PRIVATE_KEY`와 해당 암호를 사용합니다. [릴리스 워크플로](.github/workflows/release.yml) · [GitHub Releases](https://github.com/sey-choi/-/releases)

@@ -14,7 +14,6 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { provinceAt } from "./province.js";
 import {
   mapStyle,
@@ -646,14 +645,22 @@ if (!hasKey)
   notice("주소 검색과 다운로드를 사용하려면 API 설정에서 키를 입력하세요.");
 async function update() {
   try {
-    const next = await check({ timeout: 6000 });
-    if (!next || busy) return;
+    const next = await check({ timeout: 6000, target: "windows-x86_64-portable" });
+    if (!next) return;
+    if (busy) {
+      await next.close();
+      return;
+    }
     setBusy(true);
     try {
-      await next.downloadAndInstall();
-      await relaunch();
+      notice(next.version + " 버전으로 업데이트하고 있습니다.");
+      await invoke("apply_portable_update", { rid: next.rid });
+    } catch (error) {
+      notice("업데이트 실패 · " + String(error));
+
     } finally {
       setBusy(false);
+      await next.close();
     }
   } catch {
     /* An unpublished release or offline startup does not interrupt map use. */

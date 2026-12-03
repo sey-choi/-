@@ -20,14 +20,35 @@ jobs:
         run: |
           $v = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
           if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Tag and application version differ" }
-      - uses: tauri-apps/tauri-action@v0
+      - run: npm run tauri -- build --no-bundle
+      - name: Package and sign portable update
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 지적도 다운로더 ${{ github.ref_name }}
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $exe = 'src-tauri/target/release/cadastral-downloader.exe'
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item $exe out/cadastral-downloader.exe
+          Compress-Archive -LiteralPath $exe -DestinationPath "out/cadastral-downloader-$version-windows-x64.zip"
+          if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw "Missing TAURI_SIGNING_PRIVATE_KEY release secret" }
+          node node_modules/@tauri-apps/cli/tauri.js signer sign "--password=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD" --app-version $version $exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/cadastral-downloader.exe"
+          @{
+            version = $version
+            platforms = @{
+              'windows-x86_64-portable' = @{
+                url = $url
+                signature = (Get-Content "$exe.sig" -Raw).Trim()
+              }
+            }
+          } | ConvertTo-Json -Depth 4 | Set-Content out/portable.json -Encoding utf8NoBOM
+      - name: Publish portable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = (Get-ChildItem out -File).FullName
+          gh release create $env:GITHUB_REF_NAME @assets --verify-tag --generate-notes
